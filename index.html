@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d0e11" />
+    <meta name="description" content="Tempo 是一个安静、快速、本地优先的个人任务与时间管理工具。" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <script>
+      ;(() => {
+        try {
+          const stored = localStorage.getItem('tempo.theme') || 'dark'
+          const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+          const resolved = stored === 'system' ? (prefersDark ? 'dark' : 'light') : stored
+          document.documentElement.dataset.theme = resolved === 'light' ? 'light' : 'dark'
+          document
+            .querySelector('meta[name="theme-color"]')
+            ?.setAttribute('content', resolved === 'light' ? '#f7f6f2' : '#0d0e11')
+        } catch {
+          /* Keep the default theme when storage is unavailable. */
+        }
+      })()
+    </script>
+    <title>Tempo — 个人任务与时间管理</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

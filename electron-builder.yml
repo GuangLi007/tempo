@@ -1,0 +1,38 @@
+appId: com.tempo.planner
+productName: Tempo
+copyright: Copyright © 2026 Tempo
+asar: true
+compression: normal
+npmRebuild: false
+directories:
+  output: release/windows
+  buildResources: build
+files:
+  - desktop/**/*
+  - dist-native/**/*
+  - package.json
+  - '!node_modules/**/*'
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  artifactName: Tempo-${version}-${arch}.${ext}
+electronDownload:
+  mirror: https://npmmirror.com/mirrors/electron/
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Tempo
+  uninstallDisplayName: Tempo
+  artifactName: Tempo-Setup-${version}.${ext}
+portable:
+  artifactName: Tempo-Portable-${version}.${ext}

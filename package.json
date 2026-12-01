@@ -1,0 +1,46 @@
+{
+  "name": "tempo-planner",
+  "private": true,
+  "version": "1.1.0",
+  "type": "module",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc -b && vite build",
+    "build:native": "tsc -b && cross-env VITE_NATIVE=1 vite build --outDir dist-native",
+    "preview": "vite preview --host 0.0.0.0",
+    "android:sync": "npm run build:native && cap sync android",
+    "android:apk": "npm run android:sync && cd android && gradlew.bat assembleRelease",
+    "desktop:run": "npm run build:native && electron .",
+    "desktop:build": "npm run build:native && electron-builder --win"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/splash-screen": "^7.0.5",
+    "@capacitor/status-bar": "^7.0.6",
+    "@supabase/supabase-js": "^2.58.0",
+    "date-fns": "^4.1.0",
+    "dexie": "^4.2.0",
+    "dexie-react-hooks": "^4.4.0",
+    "lucide-react": "^0.468.0",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "react-router-dom": "^7.8.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^7.6.11",
+    "@types/react": "^19.1.10",
+    "@types/react-dom": "^19.1.7",
+    "@vitejs/plugin-react": "^5.0.2",
+    "cross-env": "^10.1.0",
+    "electron": "^38.8.6",
+    "electron-builder": "^26.18.0",
+    "typescript": "~5.9.2",
+    "vite": "^7.1.4",
+    "vite-plugin-pwa": "^1.0.3"
+  },
+  "description": "Local-first personal task and time planner",
+  "author": "Tempo"
+}

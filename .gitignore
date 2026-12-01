@@ -1,0 +1,15 @@
+node_modules
+dist
+dist-*
+release
+.env
+.env.local
+.env.*.local
+.tmp
+.npm-cache
+*.log
+.DS_Store
+*.tsbuildinfo
+android/local.properties
+android/keystore.properties
+native-signing/
