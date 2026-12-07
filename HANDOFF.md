@@ -739,7 +739,7 @@ Get-FileHash -Algorithm SHA256 release\windows\Tempo-Windows-Portable-<v>.zip
 22. 若用户粘贴同步文件内容到聊天，可能暴露任务数据；提醒注意隐私。
 23. Python 控制台脚本已重建；如果某个第三方包仍写死旧 C 路径，用 `python -m pip install --force-reinstall <包>` 重建，避免直接手改 `.exe`。
 24. 工具链路径变更后，已经运行的 DSH/终端/IDE 不会自动继承新环境；需要重启。项目构建命令在文档中显式设置 `JAVA_HOME`/`ANDROID_HOME`/`GRADLE_USER_HOME`。
-25. `C:\Program Files\Common Files\Oracle\Java` 空父目录（如果仍存在）只是系统残留，不再参与 Java 发现；可管理员删除。
+25. Java 管理员清理已完成：旧 JDK、Oracle javapath 和其空父目录均已移除；系统 `py.exe` 启动器仍保留，以便 `py` 命令按 HKCU 注册表找到 D 盘 Python。
 
 ---
 
