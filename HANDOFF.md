@@ -9,6 +9,8 @@ v1.3.0 tag 提交：`593c7fe`（交接文档本身的提交可能晚于该 tag�
 
 > 这是给下一位开发 AI/工程师的交接文档。先读本文，再读 `README.md`、`src/lib/webdav.ts`、`src/context/SyncContext.tsx` 和 `src/lib/ai.ts`。
 >
+> **UI 大修进行中。** 当前 UI 的问题、已改内容、半成品和下一步，见 `HANDOFF-UI.md`。在继续改界面前必须先读那份文档。
+>
 > 最重要的三条约束：
 > 1. **只交付 Android 与 Windows**。Web/PWA 构建仍存在，但用户明确不需要 Web 版，不要把 Web 当交付目标。
 > 2. **不要提交签名私钥、口令文件、`.env`、API Key 或 GitHub Token**。相关文件已被 `.gitignore` 排除。

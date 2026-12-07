@@ -3,6 +3,9 @@ import { BrowserRouter, HashRouter } from 'react-router-dom'
 import './styles/global.css'
 import App from './App'
 import { isAndroidShell, isNativeShell } from './lib/platform'
+import { generateTestData } from './generateTestData'
+
+void generateTestData()
 
 async function prepareNativeRuntime() {
   if (!isNativeShell) {
