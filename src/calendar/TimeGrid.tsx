@@ -219,7 +219,7 @@ export function TimeGrid({
   const nowMinutes = now.getHours() * 60 + now.getMinutes()
 
   return (
-    <div className="timegrid">
+    <div className={`timegrid${days.length === 1 ? ' timegrid-single' : ''}`}>
       <div className="timegrid-header">
         <div className="timegrid-gutter-header" />
         <div className="timegrid-day-heads">

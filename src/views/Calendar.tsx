@@ -39,8 +39,10 @@ export function Calendar() {
   const { tasks, projectMap, openTask, openQuickAdd } = usePlanner()
   const [searchParams, setSearchParams] = useSearchParams()
   const rawView = searchParams.get('view')
+  const defaultView: CalendarView =
+    typeof window !== 'undefined' && window.innerWidth <= 800 ? 'day' : 'week'
   const view: CalendarView =
-    rawView === 'day' || rawView === 'month' || rawView === 'week' ? rawView : 'week'
+    rawView === 'day' || rawView === 'month' || rawView === 'week' ? rawView : defaultView
   const rawDate = searchParams.get('date')
   const parsed = rawDate ? fromDateKey(rawDate) : new Date()
   const anchor = isValid(parsed) ? parsed : new Date()
@@ -167,9 +169,11 @@ export function Calendar() {
         </div>
       </header>
 
-      <div className="calendar-mobile-note">
-        周视图与月视图可左右滑动，查看完整安排
-      </div>
+      {view !== 'day' && (
+        <div className="calendar-mobile-note">
+          周视图与月视图可左右滑动，查看完整安排
+        </div>
+      )}
 
       {view === 'month' ? (
         <MonthView
