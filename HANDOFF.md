@@ -1,6 +1,7 @@
 # Tempo 交接文档
 
 最后更新：2026-12-07  
+项目路径：`D:\My_Project\Tempo`（已从 C 盘迁移）  
 当前版本：**1.3.0**（Android versionCode 5）  
 v1.3.0 tag 提交：`593c7fe`（交接文档本身的提交可能晚于该 tag，以 `git log` 为准）  
 仓库：https://github.com/GuangLi007/tempo （public）  
@@ -62,7 +63,7 @@ Release 附件另有 `README.txt`、`SHA256SUMS.txt`。
 ### 2.3 本地交付目录
 
 ```text
-C:\Users\ASUS\Documents\deepseek-harness\default-workspace\tempo\release\
+D:\My_Project\Tempo\release\
   android\Tempo-Android-1.3.0.apk
   windows\Tempo-Setup-1.3.0.exe
   windows\Tempo-Windows-Portable-1.3.0.zip
