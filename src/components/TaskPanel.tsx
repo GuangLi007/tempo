@@ -198,7 +198,7 @@ function TaskPanelInner({ task }: { task: Task }) {
               {project.name}
             </span>
           ) : (
-            <span className="breadcrumb-muted">收件箱</span>
+            <span className="breadcrumb-muted">未归类</span>
           )}
         </div>
         <button

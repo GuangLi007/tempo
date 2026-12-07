@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowUpRight, FolderPlus, Layers, Plus } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { ArrowUpRight, ChevronRight, FolderPlus, Inbox, Layers, Plus } from 'lucide-react'
 import { usePlanner } from '../context/PlannerContext'
 import { PageHeader } from '../components/PageHeader'
 import { ProjectDialog } from '../components/ProjectDialog'
@@ -32,6 +32,8 @@ export function Projects() {
 
   const totalOpen = projectStats.reduce((sum, stat) => sum + stat.open, 0)
   const activeProjects = projects.length
+  const inboxTasks = tasks.filter((task) => !task.project_id)
+  const inboxOpen = inboxTasks.filter((task) => task.status !== 'done').length
   const editingProject = editing ? projects.find((project) => project.id === editing) : null
 
   const closeCreate = () => {
@@ -47,16 +49,34 @@ export function Projects() {
         title="项目"
         description="把相关的任务放在一起，让每一个方向都有清晰的落点。"
         actions={
-          <button
-            type="button"
-            className="button primary small"
-            onClick={() => setSearchParams({ new: '1' })}
-          >
-            <Plus size={14} />
-            新建项目
-          </button>
+          projects.length > 0 ? (
+            <button
+              type="button"
+              className="button primary small"
+              onClick={() => setSearchParams({ new: '1' })}
+            >
+              <Plus size={14} />
+              新建项目
+            </button>
+          ) : undefined
         }
       />
+
+      <Link to="/inbox" className="projects-inbox-row">
+        <span className="projects-inbox-icon">
+          <Inbox size={16} strokeWidth={2} />
+        </span>
+        <span className="projects-inbox-copy">
+          <strong>未归类</strong>
+          <small>
+            {inboxOpen > 0
+              ? `${inboxOpen} 项任务还没有归入项目`
+              : '没有未归类的任务'}
+          </small>
+        </span>
+        <span className="projects-inbox-count">{inboxTasks.length}</span>
+        <ChevronRight size={15} className="projects-inbox-chevron" />
+      </Link>
 
       {projects.length === 0 ? (
         <div className="projects-empty">

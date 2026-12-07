@@ -25,7 +25,7 @@ export const PROJECT_COLORS = [
 
 export const NAV_ITEMS = [
   { id: 'dashboard', label: '概览', path: '/', icon: 'layout-dashboard' },
-  { id: 'inbox', label: '收件箱', path: '/inbox', icon: 'inbox' },
+  { id: 'inbox', label: '未归类', path: '/inbox', icon: 'inbox' },
   { id: 'today', label: '今天', path: '/today', icon: 'sun' },
   { id: 'upcoming', label: '即将到来', path: '/upcoming', icon: 'calendar-clock' },
   { id: 'calendar', label: '日历', path: '/calendar', icon: 'calendar-days' },

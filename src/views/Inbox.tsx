@@ -40,9 +40,9 @@ export function Inbox() {
   return (
     <div className="page list-page">
       <PageHeader
-        eyebrow="快速收集"
-        title="收件箱"
-        description="还没有归入项目的想法与任务，会先安静地待在这里。"
+        eyebrow="项目之外"
+        title="未归类"
+        description="还没有归入任何项目的任务，会先安静地待在这里。"
       />
 
       <FilterBar
@@ -56,11 +56,11 @@ export function Inbox() {
       {filtered.length === 0 ? (
         <EmptyState
           icon={<InboxIcon size={21} />}
-          title={inboxTasks.length ? '没有符合条件的任务' : '收件箱是空的'}
+          title={inboxTasks.length ? '没有符合条件的任务' : '没有未归类的任务'}
           description={
             inboxTasks.length
               ? '换个筛选条件看看，或者记录一件新的事。'
-              : '随手记下想做的事。之后再把它们安排到合适的时间。'
+              : '所有任务都已经归入项目。随手记下的新任务会先出现在这里。'
           }
           action={
             <button

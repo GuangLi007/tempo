@@ -80,7 +80,7 @@ export function ProjectDialog({
       return
     }
     await deleteProject(project.id)
-    notify('项目已删除，任务已移至收件箱')
+    notify('项目已删除，任务已移至未归类')
     onClose()
     onDeleted?.()
   }
@@ -179,7 +179,7 @@ export function ProjectDialog({
           </div>
         </div>
         {editing && (
-          <p className="dialog-hint">删除项目不会删除任务，关联任务会被移动到收件箱。</p>
+          <p className="dialog-hint">删除项目不会删除任务，关联任务会被移动到未归类。</p>
         )}
       </form>
     </div>

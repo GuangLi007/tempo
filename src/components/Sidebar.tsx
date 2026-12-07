@@ -23,11 +23,10 @@ const NAV: Array<{
   label: string
   path: string
   icon: LucideIcon
-  countKey?: 'inbox' | 'today' | 'completed'
+  countKey?: 'today' | 'completed'
   end?: boolean
 }> = [
   { label: '概览', path: '/', icon: LayoutDashboard, end: true },
-  { label: '收件箱', path: '/inbox', icon: Inbox, countKey: 'inbox' },
   { label: '今天', path: '/today', icon: Sun, countKey: 'today' },
   { label: '即将到来', path: '/upcoming', icon: CalendarClock },
   { label: '日历', path: '/calendar', icon: CalendarDays },
@@ -97,7 +96,7 @@ export function Sidebar({
 
       <section className="sidebar-projects">
         <div className="sidebar-section-header">
-          <span>项目</span>
+          <span>项目列表</span>
           <button
             type="button"
             className="icon-button subtle"
@@ -112,6 +111,20 @@ export function Sidebar({
           </button>
         </div>
         <div className="project-nav-list">
+          <NavLink
+            to="/inbox"
+            onClick={onNavigate}
+            className={({ isActive }) =>
+              `project-nav-item project-nav-inbox${isActive ? ' active' : ''}`
+            }
+          >
+            <span className="project-nav-icon">
+              <Inbox size={14} strokeWidth={2} />
+            </span>
+            <span className="project-nav-name">未归类</span>
+            {counts.inbox > 0 && <span className="project-nav-count">{counts.inbox}</span>}
+          </NavLink>
+          {projects.length > 0 && <div className="project-nav-divider" aria-hidden="true" />}
           {projects.map((project) => {
             const openCount = tasks.filter(
               (task) => task.project_id === project.id && task.status !== 'done',
