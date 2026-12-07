@@ -484,28 +484,39 @@ AI 返回 `project_id: null` 时，新建任务会进入 Inbox（未归项目）
 
 ### 8.1 构建环境
 
-本机已验证：
+工具链已于 2026-12-07 迁移到 `D:\Pack`：
 
-- JDK 21：`C:\Program Files\Java\jdk-21`
-- Android SDK：`C:\Users\ASUS\AppData\Local\Android\Sdk`（`android/local.properties`，已 gitignore）
+- JDK 21：`D:\Pack\Java\jdk-21`（Android 构建使用）
+- JDK 17：`D:\Pack\Java\jdk-17.0.15`（保留）
+- Android SDK：`D:\Pack\Android\Sdk`（`android/local.properties` 已改为该路径）
+- Gradle user home：`D:\Pack\Gradle`
+- npm cache：`D:\Pack\npm-cache`（用户 `.npmrc` 已设置）
+- pip cache：`D:\Pack\pip-cache`
+- Electron 缓存：`D:\Pack\electron\Cache`、`D:\Pack\electron-builder\Cache`
 - compileSdk/targetSdk：35
 - minSdk：23
-- Gradle wrapper 指向华为镜像 8.11.1；本机构建时因网络使用缓存 **Gradle 8.9**：
+
+`android/gradle.properties` 已设置 `org.gradle.java.home=D:/Pack/Java/jdk-21`，因此不需要依赖系统 `java` 的默认版本。
+
+Gradle wrapper 仍指向华为镜像 8.11.1；本机已验证 **Gradle 8.9 缓存可离线构建**：
 
 ```powershell
-$env:JAVA_HOME='C:\Program Files\Java\jdk-21'
-$env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
+$env:JAVA_HOME='D:\Pack\Java\jdk-21'
+$env:ANDROID_HOME='D:\Pack\Android\Sdk'
 $env:ANDROID_SDK_ROOT=$env:ANDROID_HOME
+$env:GRADLE_USER_HOME='D:\Pack\Gradle'
 
 npm run build:native
 npx cap sync android
 
-# 缓存可用时（本次实际使用的命令）
-& "$env:USERPROFILE\.gradle\wrapper\dists\gradle-8.9-bin\90cnw93cvbtalezasaz0blq0a\gradle-8.9\bin\gradle.bat" `
-  assembleRelease --no-daemon --console=plain --offline --max-workers=1
+# 本机已验证可用的离线命令
+& "D:\Pack\Gradle\wrapper\dists\gradle-8.9-bin\90cnw93cvbtalezasaz0blq0a\gradle-8.9\bin\gradle.bat" `
+  :app:assembleRelease --no-daemon --console=plain --offline --max-workers=1
 ```
 
-`npm run android:apk` 会走 `gradlew.bat`（8.11.1）。如果网络异常，可以继续用缓存 8.9 + `--offline`。
+`npm run android:apk` 会走 `gradlew.bat`（8.11.1）。用 8.11.1 + `--offline` 目前会提示 AGP 缓存不可用；可联网运行一次，或继续使用已经验证的 Gradle 8.9 命令。
+
+> 系统级遗留：`C:\Program Files\Common Files\Oracle\Java\javapath` 仍在 Machine PATH，普通权限无法移除；它会让裸 `java` 命令优先命中 C 盘的 Oracle 启动器。Android 构建已通过 `org.gradle.java.home` 强制使用 D 盘 JDK 21。旧 `C:\Program Files\Java\jdk-21` 也因 ACL/管理员权限暂时无法删除（约 0.31 GB）；需要管理员权限做最终清理。
 
 ### 8.2 签名
 
@@ -743,21 +754,22 @@ npm run build
 # 原生资源
 npm run build:native
 
-# Android
-$env:JAVA_HOME='C:\Program Files\Java\jdk-21'
-$env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
+# Android（工具链已迁移到 D:\Pack）
+$env:JAVA_HOME='D:\Pack\Java\jdk-21'
+$env:ANDROID_HOME='D:\Pack\Android\Sdk'
 $env:ANDROID_SDK_ROOT=$env:ANDROID_HOME
+$env:GRADLE_USER_HOME='D:\Pack\Gradle'
 npx cap sync android
-# 用缓存 Gradle 8.9 离线构建
-& "$env:USERPROFILE\.gradle\wrapper\dists\gradle-8.9-bin\90cnw93cvbtalezasaz0blq0a\gradle-8.9\bin\gradle.bat" `
-  assembleRelease --no-daemon --console=plain --offline --max-workers=1
+# 用缓存 Gradle 8.9 离线构建（已在 D 盘验证）
+& "D:\Pack\Gradle\wrapper\dists\gradle-8.9-bin\90cnw93cvbtalezasaz0blq0a\gradle-8.9\bin\gradle.bat" `
+  :app:assembleRelease --no-daemon --console=plain --offline --max-workers=1
 
 # Windows
 npx electron-builder --win nsis --x64 --config electron-builder.yml
 
 # Android 验证
-& "$env:LOCALAPPDATA\Android\Sdk\build-tools\35.0.0\apksigner.bat" verify release\android\Tempo-Android-1.3.0.apk
-& "$env:LOCALAPPDATA\Android\Sdk\build-tools\35.0.0\aapt.exe" dump badging release\android\Tempo-Android-1.3.0.apk
+& "D:\Pack\Android\Sdk\build-tools\35.0.0\apksigner.bat" verify release\android\Tempo-Android-1.3.0.apk
+& "D:\Pack\Android\Sdk\build-tools\35.0.0\aapt.exe" dump badging release\android\Tempo-Android-1.3.0.apk
 ```
 
 ### 关键文件

@@ -81,7 +81,7 @@ npm run android:apk
 npm run desktop:build
 ```
 
-Android 原生构建需要 **JDK 21**（Capacitor 7 使用 Java 21 编译）与 Android SDK 35；本机 SDK 路径在 `android/local.properties`。Windows 构建使用 Electron 38 x64。
+Android 原生构建需要 **JDK 21**（Capacitor 7 使用 Java 21 编译）与 Android SDK 35；本机工具链已迁移到 `D:\Pack`，SDK 路径在 `android/local.properties`，JDK 路径由 `android/gradle.properties` 固定为 `D:/Pack/Java/jdk-21`。Windows 构建使用 Electron 38 x64。
 
 Android 工程位于 `android/`，Windows/Electron 入口位于 `desktop/`。签名文件位于 `native-signing/tempo-release.jks`，口令在 `android/keystore.properties`；后续升级必须使用同一签名文件，请妥善保管，且不要上传到公开仓库。
 
