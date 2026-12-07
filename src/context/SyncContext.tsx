@@ -16,8 +16,10 @@ import { getDB } from '../data/db'
 import { readLastSyncedAt, runSync } from '../lib/sync'
 import {
   WEBDAV_CONFIG_EVENT,
+  markWebDavDirty,
   readWebDavConfig,
-  syncWebDav,
+  readWebDavDirtyRevision,
+  syncWebDavSmart,
   type WebDavConfig,
 } from '../lib/webdav'
 
@@ -50,11 +52,12 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<SyncStatus>('local')
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [webdavDirty, setWebdavDirty] = useState(
+    () => readWebDavDirtyRevision() > 0,
+  )
   const inFlight = useRef(false)
   const queued = useRef(false)
-  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const retryDelay = useRef(5000)
   const mounted = useRef(true)
 
   const provider: SyncProvider = webdavConfig
@@ -64,7 +67,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       : 'local'
   const providerKey = `${provider}:${user?.id ?? ''}:${webdavConfig?.serverUrl ?? ''}:${
     webdavConfig?.filePath ?? ''
-  }:${webdavConfig?.username ?? ''}`
+  }:${webdavConfig?.username ?? ''}:${webdavConfig?.syncMode ?? ''}:${
+    webdavConfig?.autoSync ?? ''
+  }:${webdavConfig?.intervalMinutes ?? ''}`
 
   const providerRef = useRef(provider)
   const configRef = useRef(webdavConfig)
@@ -73,29 +78,19 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   configRef.current = webdavConfig
   userRef.current = user
 
-  const pendingCount =
+  const dbPendingCount =
     useLiveQuery(async () => {
+      if (provider !== 'supabase') return 0
       const db = getDB()
-      if (provider === 'supabase') {
-        const tasks = await db.tasks.filter((task) => task.pending_sync === 1).count()
-        const projects = await db.projects
-          .filter((project) => project.pending_sync === 1)
-          .count()
-        return tasks + projects
-      }
-      if (provider === 'webdav' && lastSyncedAt) {
-        const since = new Date(lastSyncedAt).getTime()
-        if (Number.isNaN(since)) return 0
-        const tasks = (await db.tasks.toArray()).filter(
-          (task) => new Date(task.updated_at).getTime() > since,
-        ).length
-        const projects = (await db.projects.toArray()).filter(
-          (project) => new Date(project.updated_at).getTime() > since,
-        ).length
-        return tasks + projects
-      }
-      return 0
-    }, [provider, lastSyncedAt, user?.id]) ?? 0
+      const tasks = await db.tasks.filter((task) => task.pending_sync === 1).count()
+      const projects = await db.projects
+        .filter((project) => project.pending_sync === 1)
+        .count()
+      return tasks + projects
+    }, [provider, user?.id]) ?? 0
+
+  const pendingCount =
+    provider === 'webdav' ? (webdavDirty ? 1 : 0) : dbPendingCount
 
   useEffect(() => {
     mounted.current = true
@@ -117,19 +112,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const scheduleRetry = useCallback(() => {
-    if (providerRef.current === 'local') return
-    if (retryTimer.current) clearTimeout(retryTimer.current)
-    const wait = Math.min(retryDelay.current, 60000)
-    retryTimer.current = setTimeout(() => {
-      retryDelay.current = Math.min(retryDelay.current * 2, 60000)
-      void syncRef.current()
-    }, wait)
-  }, [])
+  const syncRef = useRef<(manual?: boolean) => Promise<void>>(async () => {})
 
-  const syncRef = useRef<() => Promise<void>>(async () => {})
-
-  const performSync = useCallback(async () => {
+  const performSync = useCallback(async (manual = false) => {
     const currentProvider = providerRef.current
     const config = configRef.current
     const currentUser = userRef.current
@@ -143,7 +128,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       return
     }
     if (inFlight.current) {
-      queued.current = true
+      if (manual) queued.current = true
       return
     }
 
@@ -155,7 +140,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     try {
       if (currentProvider === 'webdav') {
         if (!config) throw new Error('请先配置 WebDAV 同步')
-        await syncWebDav(config)
+        await syncWebDavSmart(config, manual)
       } else {
         if (!supabase || !currentUser) throw new Error('请先登录 Tempo 账号')
         await runSync(supabase, currentUser.id)
@@ -163,25 +148,24 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       const syncedAt = await readLastSyncedAt()
       if (mounted.current) {
         setLastSyncedAt(syncedAt)
+        setWebdavDirty(readWebDavDirtyRevision() > 0)
         setStatus('synced')
         setError(null)
       }
-      retryDelay.current = 5000
     } catch (syncError) {
       if (mounted.current) {
         const message = friendlyError(syncError)
         setError(message)
         setStatus(!navigator.onLine ? 'offline' : 'error')
       }
-      scheduleRetry()
     } finally {
       inFlight.current = false
       if (queued.current) {
         queued.current = false
-        window.setTimeout(() => void syncRef.current(), 250)
+        window.setTimeout(() => void syncRef.current(true), 250)
       }
     }
-  }, [scheduleRetry])
+  }, [])
 
   syncRef.current = performSync
 
@@ -192,22 +176,74 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       setLastSyncedAt(null)
       return
     }
-    setStatus(navigator.onLine ? 'syncing' : 'offline')
+    setStatus(navigator.onLine ? 'synced' : 'offline')
+    setWebdavDirty(readWebDavDirtyRevision() > 0)
     void readLastSyncedAt().then((value) => {
       if (mounted.current) setLastSyncedAt(value)
     })
-    void performSync()
+    // Supabase keeps its original near-real-time behavior. WebDAV is driven by
+    // the scheduled/manual sync effect below.
+    if (provider === 'supabase') void performSync()
   }, [providerKey, provider, performSync])
 
   useEffect(() => {
+    if (provider !== 'webdav' || !webdavConfig?.autoSync) return
+
+    const intervalMs = Math.max(5, webdavConfig.intervalMinutes) * 60_000
+    let initialTimer: ReturnType<typeof setTimeout> | null = null
+    let interval: ReturnType<typeof setInterval> | null = null
+
+    if (navigator.onLine) {
+      void readLastSyncedAt().then((lastSynced) => {
+        if (!mounted.current) return
+        const last = lastSynced ? new Date(lastSynced).getTime() : 0
+        const due = !last || Date.now() - last >= intervalMs
+        if (due) {
+          initialTimer = setTimeout(() => void syncRef.current(false), 1200)
+        }
+      })
+    }
+
+    interval = setInterval(() => {
+      if (navigator.onLine) void syncRef.current(false)
+    }, intervalMs)
+
+    return () => {
+      if (initialTimer) clearTimeout(initialTimer)
+      if (interval) clearInterval(interval)
+    }
+  }, [
+    provider,
+    providerKey,
+    webdavConfig?.autoSync,
+    webdavConfig?.intervalMinutes,
+  ])
+
+  useEffect(() => {
     if (provider === 'local') return
+
+    const onOffline = () => setStatus('offline')
+
+    if (provider === 'webdav') {
+      // Local edits stay local until the configured interval or a manual sync.
+      // Do not sync on every edit, focus change, or 30-second poll.
+      const onDataChanged = () => {
+        markWebDavDirty()
+        setWebdavDirty(true)
+      }
+      window.addEventListener('tempo:data-changed', onDataChanged)
+      window.addEventListener('offline', onOffline)
+      return () => {
+        window.removeEventListener('tempo:data-changed', onDataChanged)
+        window.removeEventListener('offline', onOffline)
+      }
+    }
 
     const onDataChanged = () => {
       if (debounceTimer.current) clearTimeout(debounceTimer.current)
       debounceTimer.current = setTimeout(() => void syncRef.current(), 900)
     }
     const onOnline = () => void syncRef.current()
-    const onOffline = () => setStatus('offline')
     const onVisible = () => {
       if (document.visibilityState === 'visible') void syncRef.current()
     }
@@ -224,9 +260,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', onVisible)
       window.clearInterval(interval)
       if (debounceTimer.current) clearTimeout(debounceTimer.current)
-      if (retryTimer.current) clearTimeout(retryTimer.current)
     }
   }, [provider])
+
+  const syncNow = useCallback(() => performSync(true), [performSync])
 
   const value = useMemo<SyncContextValue>(
     () => ({
@@ -234,11 +271,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       lastSyncedAt,
       error,
       pendingCount,
-      syncNow: performSync,
+      syncNow,
       cloudEnabled,
       provider,
     }),
-    [status, lastSyncedAt, error, pendingCount, performSync, provider],
+    [status, lastSyncedAt, error, pendingCount, syncNow, provider],
   )
 
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>

@@ -114,11 +114,14 @@ export function AiSettings() {
             <span className="field-label">API Key</span>
             <div className="password-field">
               <input
-                type={showKey ? 'text' : 'password'}
+                type="text"
+                className={showKey ? '' : 'secure-text'}
                 value={apiKey}
                 onChange={(event) => setApiKey(event.target.value)}
                 placeholder="sk-..."
                 autoComplete="off"
+                autoCapitalize="none"
+                autoCorrect="off"
                 spellCheck={false}
               />
               <button

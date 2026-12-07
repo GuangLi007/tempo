@@ -5,18 +5,50 @@ import { platformHttpRequest } from './http'
 const CONFIG_KEY = 'tempo.webdav'
 const DEVICE_KEY = 'webdav_device_id'
 const LAST_SYNC_KEY = 'last_synced_at'
+const LAST_REMOTE_TAG_KEY = 'webdav_last_remote_tag'
+const DIRTY_KEY = 'tempo.webdav.dirty_revision'
 const SNAPSHOT_FORMAT = 'tempo-sync'
 const SNAPSHOT_VERSION = 1
 
 export const WEBDAV_CONFIG_EVENT = 'tempo:webdav-config'
 export const DEFAULT_WEBDAV_SERVER = 'https://dav.jianguoyun.com/dav/'
-export const DEFAULT_WEBDAV_PATH = 'Tempo/tempo-sync.json'
+export const DEFAULT_WEBDAV_PATH = 'tempo-sync.json'
+export const DEFAULT_SYNC_INTERVAL = 15
+
+export type WebDavSyncMode = 'bidirectional' | 'upload' | 'download'
+
+export const SYNC_MODE_OPTIONS: Array<{
+  value: WebDavSyncMode
+  label: string
+  description: string
+}> = [
+  {
+    value: 'bidirectional',
+    label: '双向合并',
+    description: '拉取云端变化，合并本机修改后上传；日常多设备使用。',
+  },
+  {
+    value: 'upload',
+    label: '仅发送',
+    description: '只用本机数据覆盖云端，不拉取云端独有任务。',
+  },
+  {
+    value: 'download',
+    label: '仅接收',
+    description: '只用云端数据替换本机，不推送本机独有任务。',
+  },
+]
+
+export const SYNC_INTERVAL_OPTIONS = [5, 15, 30, 60]
 
 export interface WebDavConfig {
   serverUrl: string
   username: string
   password: string
   filePath: string
+  syncMode: WebDavSyncMode
+  autoSync: boolean
+  intervalMinutes: number
 }
 
 export interface WebDavTestResult {
@@ -44,6 +76,8 @@ interface RemoteFile {
   etag: string | null
   lastModified: string | null
 }
+
+type RemoteMeta = Omit<RemoteFile, 'snapshot'>
 
 export class WebDavError extends Error {
   status: number | null
@@ -84,11 +118,23 @@ export function normalizeWebDavConfig(input: WebDavConfig): WebDavConfig {
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
     throw new Error('WebDAV 地址必须使用 HTTP 或 HTTPS')
   }
+  const syncMode: WebDavSyncMode =
+    input.syncMode === 'upload' || input.syncMode === 'download'
+      ? input.syncMode
+      : 'bidirectional'
+  const interval = Number(input.intervalMinutes)
+  const intervalMinutes = SYNC_INTERVAL_OPTIONS.includes(interval)
+    ? interval
+    : DEFAULT_SYNC_INTERVAL
+
   return {
     serverUrl: normalizeServerUrl(parsed.toString()),
     username: input.username.trim(),
     password: input.password,
     filePath: normalizeFilePath(input.filePath || DEFAULT_WEBDAV_PATH) || DEFAULT_WEBDAV_PATH,
+    syncMode,
+    autoSync: input.autoSync !== false,
+    intervalMinutes,
   }
 }
 
@@ -110,6 +156,9 @@ export function readWebDavConfig(): WebDavConfig | null {
       username: parsed.username,
       password: parsed.password,
       filePath: parsed.filePath || DEFAULT_WEBDAV_PATH,
+      syncMode: parsed.syncMode ?? 'bidirectional',
+      autoSync: parsed.autoSync ?? true,
+      intervalMinutes: parsed.intervalMinutes ?? DEFAULT_SYNC_INTERVAL,
     })
   } catch {
     return null
@@ -120,8 +169,26 @@ export function saveWebDavConfig(input: WebDavConfig): WebDavConfig {
   const config = normalizeWebDavConfig(input)
   validateWebDavConfig(config)
   localStorage.setItem(CONFIG_KEY, JSON.stringify(config))
+  markWebDavDirty()
   window.dispatchEvent(new CustomEvent(WEBDAV_CONFIG_EVENT))
   return config
+}
+
+export function markWebDavDirty(): void {
+  const current = readWebDavDirtyRevision()
+  localStorage.setItem(DIRTY_KEY, String(current + 1))
+}
+
+export function readWebDavDirtyRevision(): number {
+  const value = Number(localStorage.getItem(DIRTY_KEY) ?? 0)
+  return Number.isFinite(value) ? value : 0
+}
+
+function clearWebDavDirtyIfUnchanged(revision: number): void {
+  if (revision <= 0) return
+  if (readWebDavDirtyRevision() === revision) {
+    localStorage.removeItem(DIRTY_KEY)
+  }
 }
 
 export function clearWebDavConfig(): void {
@@ -154,11 +221,70 @@ function fileUrl(config: WebDavConfig): string {
   return joinRemotePath(config, config.filePath)
 }
 
+function remoteTag(meta: {
+  etag: string | null
+  lastModified: string | null
+}): string | null {
+  return meta.etag ?? meta.lastModified
+}
+
+function tagConfigKey(config: WebDavConfig): string {
+  return `${config.serverUrl}|${config.filePath}|${config.username}`
+}
+
+async function readRemoteTag(config: WebDavConfig): Promise<string | null> {
+  const raw = await getMeta(LAST_REMOTE_TAG_KEY)
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as { key?: string; tag?: string }
+    return parsed.key === tagConfigKey(config) && parsed.tag ? parsed.tag : null
+  } catch {
+    return null
+  }
+}
+
+async function saveRemoteTag(config: WebDavConfig, tag: string | null): Promise<void> {
+  if (!tag) return
+  await setMeta(
+    LAST_REMOTE_TAG_KEY,
+    JSON.stringify({ key: tagConfigKey(config), tag }),
+  )
+}
+
+interface RemoteHead {
+  exists: boolean
+  tag: string | null
+  supported: boolean
+}
+
+async function headRemote(config: WebDavConfig): Promise<RemoteHead> {
+  const response = await davRequest(config, fileUrl(config), 'HEAD')
+  if (response.status === 404) {
+    return { exists: false, tag: null, supported: true }
+  }
+  if (response.status === 405 || response.status === 501) {
+    return { exists: true, tag: null, supported: false }
+  }
+  if (response.status < 200 || response.status >= 300) {
+    throw new WebDavError(errorForStatus(response.status, '检查远端变化'))
+  }
+  const etag = response.headers.etag ?? response.headers['etag'] ?? null
+  const lastModified =
+    response.headers['last-modified'] ?? response.headers['lastModified'] ?? null
+  return {
+    exists: true,
+    tag: remoteTag({ etag, lastModified }),
+    supported: true,
+  }
+}
+
 function errorForStatus(status: number, action: string): string {
   if (status === 401) return '坚果云账号或应用密码不正确'
   if (status === 403) return '没有权限访问这个 WebDAV 目录'
   if (status === 404) return `${action}失败：远程文件或目录不存在`
-  if (status === 409) return '远端目录不存在，无法写入文件'
+  if (status === 409) {
+    return '远端目录不存在。请先在坚果云创建该目录，或将同步文件路径改为根目录文件名（例如 tempo-sync.json）'
+  }
   if (status === 423) return '远端文件被锁定，请稍后重试'
   if (status === 507) return '坚果云空间不足，无法上传同步文件'
   if (status === 412) return '远端文件已被其他设备更新'
@@ -196,26 +322,14 @@ async function davRequest(
   return response
 }
 
-async function ensureDirectory(config: WebDavConfig): Promise<void> {
-  const segments = config.filePath.split('/').filter(Boolean)
-  if (segments.length <= 1) return
-
-  for (let index = 1; index < segments.length; index += 1) {
-    const directory = segments.slice(0, index).join('/')
-    const url = joinRemotePath(config, directory)
-    const response = await davRequest(config, url, 'MKCOL')
-    if (![200, 201, 204, 405].includes(response.status)) {
-      throw new WebDavError(errorForStatus(response.status, '创建远端目录'))
-    }
-  }
-}
-
 function parseSnapshot(text: string): WebDavSnapshot {
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
   } catch {
-    throw new WebDavError('远端同步文件不是有效 JSON，已停止同步以保护数据')
+    throw new WebDavError(
+      '远端同步文件不是有效 JSON，已停止同步以保护数据。可在设置 → 同步中使用“用本机数据重建远端”修复。',
+    )
   }
   if (
     !parsed ||
@@ -242,19 +356,40 @@ async function downloadRemote(config: WebDavConfig): Promise<RemoteFile | null> 
   if (response.status < 200 || response.status >= 300) {
     throw new WebDavError(errorForStatus(response.status, '下载远端数据'))
   }
+  const text = response.text.replace(/^\uFEFF/, '')
+  const etag = response.headers.etag ?? response.headers['etag'] ?? null
+  const lastModified =
+    response.headers['last-modified'] ?? response.headers['lastModified'] ?? null
+  // A zero-byte / whitespace-only file is usually an interrupted Nutstore or
+  // manual write. There is no data to preserve, so treat it as an empty
+  // snapshot while keeping its ETag. That lets the next conditional PUT
+  // replace it with local data instead of failing with 412.
+  if (!text.trim()) {
+    return {
+      snapshot: {
+        format: SNAPSHOT_FORMAT,
+        version: SNAPSHOT_VERSION,
+        saved_at: nowIso(),
+        device_id: 'empty',
+        tasks: [],
+        projects: [],
+      },
+      etag,
+      lastModified,
+    }
+  }
   return {
-    snapshot: parseSnapshot(response.text),
-    etag: response.headers.etag ?? response.headers['etag'] ?? null,
-    lastModified:
-      response.headers['last-modified'] ?? response.headers['lastModified'] ?? null,
+    snapshot: parseSnapshot(text),
+    etag,
+    lastModified,
   }
 }
 
 async function uploadSnapshot(
   config: WebDavConfig,
   snapshot: WebDavSnapshot,
-  remote: RemoteFile | null,
-): Promise<void> {
+  remote: RemoteMeta | null,
+): Promise<string | null> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json; charset=utf-8',
   }
@@ -279,6 +414,10 @@ async function uploadSnapshot(
   if (response.status < 200 || response.status >= 300) {
     throw new WebDavError(errorForStatus(response.status, '上传本地数据'))
   }
+  const etag = response.headers.etag ?? response.headers['etag'] ?? null
+  const lastModified =
+    response.headers['last-modified'] ?? response.headers['lastModified'] ?? null
+  return remoteTag({ etag, lastModified })
 }
 
 function validIso(value: unknown): string | null {
@@ -370,24 +509,38 @@ export async function testWebDavConnection(
 ): Promise<WebDavTestResult> {
   const config = normalizeWebDavConfig(rawConfig)
   validateWebDavConfig(config)
-  await ensureDirectory(config)
-  const directory = config.filePath.split('/').slice(0, -1).join('/')
-  const testUrl = directory
-    ? joinRemotePath(config, directory)
-    : baseUrl(config)
-  const response = await davRequest(config, testUrl, 'PROPFIND', { Depth: '0' })
-  if (response.status === 401) {
+
+  // Use only standard methods (GET/PUT/DELETE) so this also works inside
+  // Android's CapacitorHttp transport, which rejects WebDAV's MKCOL/PROPFIND.
+  const target = fileUrl(config)
+  const readResponse = await davRequest(config, target, 'GET')
+  if (readResponse.status === 401) {
     return { ok: false, message: errorForStatus(401, '连接') }
   }
-  if (response.status >= 200 && response.status < 300) {
-    return { ok: true, message: '连接成功，WebDAV 目录可读写' }
+  if (readResponse.status !== 404 && (readResponse.status < 200 || readResponse.status >= 300)) {
+    return { ok: false, message: errorForStatus(readResponse.status, '连接测试') }
   }
-  if (response.status === 404) {
-    return { ok: true, message: '连接成功，将创建同步目录' }
+
+  const probeUrl = `${target}.probe-${crypto.randomUUID()}`
+  const writeResponse = await davRequest(
+    config,
+    probeUrl,
+    'PUT',
+    { 'Content-Type': 'application/json', 'If-None-Match': '*' },
+    '{"probe":"tempo"}',
+  )
+  if (writeResponse.status < 200 || writeResponse.status >= 300) {
+    return {
+      ok: false,
+      message: errorForStatus(writeResponse.status, '写入测试'),
+    }
   }
+  await davRequest(config, probeUrl, 'DELETE')
   return {
-    ok: false,
-    message: errorForStatus(response.status, '连接测试'),
+    ok: true,
+    message: readResponse.status === 404
+      ? '连接成功，账号可读写，将创建同步文件'
+      : '连接成功，账号可读写',
   }
 }
 
@@ -401,15 +554,21 @@ export async function syncWebDav(
 ): Promise<WebDavSyncResult> {
   const config = normalizeWebDavConfig(rawConfig)
   validateWebDavConfig(config)
-  await ensureDirectory(config)
 
   const db = getDB()
   const userId = getSession().userId
   const deviceId = await getDeviceId()
+  const dirtyRevision = readWebDavDirtyRevision()
+  const lastSyncedAt = await getMeta(LAST_SYNC_KEY)
+  const localChanged = dirtyRevision > 0 || !lastSyncedAt
 
   let lastError: unknown = null
   for (let attempt = 0; attempt < 3; attempt += 1) {
+    const previousTag = await readRemoteTag(config)
     const remote = await downloadRemote(config)
+    const currentTag = remote ? remoteTag(remote) : null
+    const remoteChanged =
+      !previousTag || !currentTag || previousTag !== currentTag
     const localTasks = (await db.tasks.toArray()) as Task[]
     const localProjects = (await db.projects.toArray()) as Project[]
 
@@ -450,13 +609,22 @@ export async function syncWebDav(
     }
 
     try {
-      await uploadSnapshot(config, snapshot, remote)
+      let tag = currentTag
+      let pushed = 0
+      // A local edit, a changed remote file, or a first sync requires a write.
+      // An idle interval run only pulls/merges and leaves the remote untouched.
+      if (!remote || localChanged || remoteChanged) {
+        tag = (await uploadSnapshot(config, snapshot, remote)) ?? tag
+        pushed = taskMerge.merged.length + projectMerge.merged.length
+      }
       const syncedAt = nowIso()
       await setMeta(LAST_SYNC_KEY, syncedAt)
+      await saveRemoteTag(config, tag)
+      clearWebDavDirtyIfUnchanged(dirtyRevision)
       return {
         syncedAt,
         pulled: taskMerge.pulled + projectMerge.pulled,
-        pushed: remote ? 0 : taskMerge.merged.length + projectMerge.merged.length,
+        pushed,
       }
     } catch (error) {
       lastError = error
@@ -471,6 +639,226 @@ export async function syncWebDav(
     lastError ??
     new WebDavError('远端文件正在被其他设备更新，请稍后重试')
   )
+}
+
+export async function downloadWebDavReplace(
+  rawConfig: WebDavConfig,
+): Promise<WebDavSyncResult> {
+  const config = normalizeWebDavConfig(rawConfig)
+  validateWebDavConfig(config)
+  const db = getDB()
+  const userId = getSession().userId
+  const dirtyRevision = readWebDavDirtyRevision()
+  const remote = await downloadRemote(config)
+  if (!remote) {
+    throw new WebDavError('远端同步文件不存在，无法仅接收')
+  }
+
+  const tasks = remote.snapshot.tasks
+    .map((task) => normalizeTask(task, userId))
+    .filter((task): task is Task => task !== null)
+  const projects = remote.snapshot.projects
+    .map((project) => normalizeProject(project, userId))
+    .filter((project): project is Project => project !== null)
+
+  await db.transaction('rw', db.tasks, db.projects, async () => {
+    await db.tasks.clear()
+    await db.projects.clear()
+    await db.tasks.bulkPut(tasks)
+    await db.projects.bulkPut(projects)
+  })
+
+  const syncedAt = nowIso()
+  await setMeta(LAST_SYNC_KEY, syncedAt)
+  await saveRemoteTag(config, remoteTag(remote))
+  clearWebDavDirtyIfUnchanged(dirtyRevision)
+  return {
+    syncedAt,
+    pulled: tasks.length + projects.length,
+    pushed: 0,
+  }
+}
+
+/**
+ * Run the selected sync policy with a cheap remote HEAD check for automatic
+ * runs. Manual runs always execute and are never skipped by the idle check.
+ */
+export async function syncWebDavSmart(
+  rawConfig: WebDavConfig,
+  manual = false,
+): Promise<WebDavSyncResult | null> {
+  const config = normalizeWebDavConfig(rawConfig)
+  validateWebDavConfig(config)
+  const lastSyncedAt = await getMeta(LAST_SYNC_KEY)
+  const localChanged =
+    readWebDavDirtyRevision() > 0 || !lastSyncedAt
+
+  if (config.syncMode === 'upload') {
+    if (!manual && !localChanged) return null
+    await overwriteWebDavRemote(config)
+    return {
+      syncedAt: (await getMeta(LAST_SYNC_KEY)) ?? nowIso(),
+      pulled: 0,
+      pushed: 1,
+    }
+  }
+
+  if (config.syncMode === 'download') {
+    if (manual) return downloadWebDavReplace(config)
+    const head = await headRemote(config)
+    if (!head.supported) return downloadWebDavReplace(config)
+    if (!head.exists) throw new WebDavError('远端同步文件不存在，无法仅接收')
+    const previousTag = await readRemoteTag(config)
+    const remoteChanged = !previousTag || !head.tag || previousTag !== head.tag
+    if (!remoteChanged) return null
+    return downloadWebDavReplace(config)
+  }
+
+  if (manual) return syncWebDav(config)
+
+  const head = await headRemote(config)
+  if (!head.supported || !head.exists) return syncWebDav(config)
+  const previousTag = await readRemoteTag(config)
+  const remoteChanged = !previousTag || !head.tag || previousTag !== head.tag
+  if (!remoteChanged && !localChanged) return null
+  return syncWebDav(config)
+}
+
+/**
+ * Mark every task/project known locally or remotely as deleted and upload the
+ * tombstones. This is used by "clear all data" and "restore samples" so the
+ * next pull cannot resurrect examples or create a duplicate set.
+ */
+export async function wipeWebDavData(rawConfig: WebDavConfig): Promise<void> {
+  const config = normalizeWebDavConfig(rawConfig)
+  validateWebDavConfig(config)
+  const db = getDB()
+  const userId = getSession().userId
+  const deviceId = await getDeviceId()
+  const dirtyRevision = readWebDavDirtyRevision()
+  let lastError: unknown = null
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const remote = await downloadRemote(config)
+    const localTasks = (await db.tasks.toArray()) as Task[]
+    const localProjects = (await db.projects.toArray()) as Project[]
+
+    const remoteTasks = remote
+      ? remote.snapshot.tasks
+          .map((task) => normalizeTask(task, userId))
+          .filter((task): task is Task => task !== null)
+      : []
+    const remoteProjects = remote
+      ? remote.snapshot.projects
+          .map((project) => normalizeProject(project, userId))
+          .filter((project): project is Project => project !== null)
+      : []
+
+    const now = nowIso()
+    const tasksById = new Map<string, Task>()
+    for (const task of remoteTasks) tasksById.set(task.id, task)
+    for (const task of localTasks) tasksById.set(task.id, task)
+    for (const task of tasksById.values()) {
+      task.deleted_at = now
+      task.updated_at = now
+      task.pending_sync = 0
+    }
+
+    const projectsById = new Map<string, Project>()
+    for (const project of remoteProjects) projectsById.set(project.id, project)
+    for (const project of localProjects) projectsById.set(project.id, project)
+    for (const project of projectsById.values()) {
+      project.deleted_at = now
+      project.updated_at = now
+      project.pending_sync = 0
+    }
+
+    const snapshot: WebDavSnapshot = {
+      format: SNAPSHOT_FORMAT,
+      version: SNAPSHOT_VERSION,
+      saved_at: now,
+      device_id: deviceId,
+      tasks: Array.from(tasksById.values()),
+      projects: Array.from(projectsById.values()),
+    }
+
+    try {
+      const tag =
+        (await uploadSnapshot(config, snapshot, remote)) ??
+        (remote ? remoteTag(remote) : null)
+      await setMeta(LAST_SYNC_KEY, now)
+      await saveRemoteTag(config, tag)
+      clearWebDavDirtyIfUnchanged(dirtyRevision)
+      return
+    } catch (error) {
+      lastError = error
+      if (error instanceof WebDavError && error.status === 412) continue
+      throw error
+    }
+  }
+
+  throw lastError ?? new WebDavError('远端文件正在被其他设备更新，请稍后重试')
+}
+
+/**
+ * Rebuild the remote file from local data without parsing the current remote
+ * body. Used to recover a manually edited/corrupted JSON file.
+ */
+export async function overwriteWebDavRemote(rawConfig: WebDavConfig): Promise<void> {
+  const config = normalizeWebDavConfig(rawConfig)
+  validateWebDavConfig(config)
+  const db = getDB()
+  const userId = getSession().userId
+  const deviceId = await getDeviceId()
+  const dirtyRevision = readWebDavDirtyRevision()
+  let lastError: unknown = null
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const response = await davRequest(config, fileUrl(config), 'GET')
+    if (response.status !== 404 && (response.status < 200 || response.status >= 300)) {
+      throw new WebDavError(errorForStatus(response.status, '读取远端文件'))
+    }
+    const remote: RemoteMeta | null = response.status === 404
+      ? null
+      : {
+          etag: response.headers.etag ?? response.headers['etag'] ?? null,
+          lastModified:
+            response.headers['last-modified'] ??
+            response.headers['lastModified'] ??
+            null,
+        }
+
+    const localTasks = (await db.tasks.toArray()) as Task[]
+    const localProjects = (await db.projects.toArray()) as Project[]
+    const snapshot: WebDavSnapshot = {
+      format: SNAPSHOT_FORMAT,
+      version: SNAPSHOT_VERSION,
+      saved_at: nowIso(),
+      device_id: deviceId,
+      tasks: localTasks.map((task) => normalizeTask(task, userId)).filter(
+        (task): task is Task => task !== null,
+      ),
+      projects: localProjects
+        .map((project) => normalizeProject(project, userId))
+        .filter((project): project is Project => project !== null),
+    }
+
+    try {
+      const tag =
+        (await uploadSnapshot(config, snapshot, remote)) ??
+        (remote ? remoteTag(remote) : null)
+      await setMeta(LAST_SYNC_KEY, nowIso())
+      await saveRemoteTag(config, tag)
+      clearWebDavDirtyIfUnchanged(dirtyRevision)
+      return
+    } catch (error) {
+      lastError = error
+      if (error instanceof WebDavError && error.status === 412) continue
+      throw error
+    }
+  }
+
+  throw lastError ?? new WebDavError('远端文件正在被其他设备更新，请稍后重试')
 }
 
 export async function readWebDavLastSyncedAt(): Promise<string | null> {

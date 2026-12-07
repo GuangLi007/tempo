@@ -10,9 +10,9 @@
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| Android | `release/android/Tempo-Android-1.1.0.apk` | 已签名 release APK，可直接侧载安装 |
-| Windows | `release/windows/Tempo-Setup-1.1.0.exe` | NSIS 安装包，安装后从开始菜单/桌面启动 |
-| Windows | `release/windows/Tempo-Windows-Portable-1.1.0.zip` | 免安装便携版，解压后运行 `Tempo.exe` |
+| Android | `release/android/Tempo-Android-1.3.0.apk` | 已签名 release APK，可直接侧载安装 |
+| Windows | `release/windows/Tempo-Setup-1.3.0.exe` | NSIS 安装包，安装后从开始菜单/桌面启动 |
+| Windows | `release/windows/Tempo-Windows-Portable-1.3.0.zip` | 免安装便携版，解压后运行 `Tempo.exe` |
 
 Android 安装：把 APK 传到手机，在文件管理器中点击安装；首次安装需允许「安装未知应用」。
 
@@ -29,7 +29,11 @@ Windows 安装包未做商业代码签名，SmartScreen 可能提示「未知发
 - **AI 计划助手**：读取当前计划范围，用兼容 OpenAI 的模型生成任务改动，先预览再应用；也支持复制提示词给外部 AI，再把 JSON 结果粘贴回来。
 - **本地优先**：所有修改立即写入 IndexedDB；离线可用，刷新、重启不丢数据。
 - **数据自主**：JSON 导出 / 导入、清除数据、恢复示例数据。
-- **响应式**：桌面侧栏、移动端抽屉与底部导航；移动端任务详情为全屏面板。
+- **响应式**：桌面侧栏、移动端抽屉与底部导航；移动端任务详情和快速新建均为全屏面板。
+- **Windows 界面缩放**：设置 → 外观 → Windows 界面大小，提供 90% / 100% / 110% / 120%，立即生效并记住。
+- **移动端输入体验**：坚果云密码和 AI API Key 使用可粘贴的普通输入框（仅视觉遮罩），不再触发系统安全键盘；移动端输入框固定在创建面板顶部。
+- **同步数据生命周期修复**：清除数据/恢复示例会先把远端所有已知记录标记为删除并上传墓碑；断开同步后清空不会重新播种示例；0 字节同步文件自动恢复，损坏的 JSON 可用“重建远端文件”恢复。
+- **智能 WebDAV 同步**：默认每 15 分钟检查一次，可设为仅手动或 5/15/30/60 分钟；编辑后不立即上传；空闲时只发 HEAD 对比 ETag，无变化不下发文件；支持双向合并、仅发送、仅接收三种单文件策略；同步徽标显示待同步数量。
 
 ## 界面预览
 
@@ -86,7 +90,7 @@ android/app/build/outputs/apk/release/app-release.apk
 Windows 输出：
 
 ```text
-release/windows/Tempo-Setup-1.1.0.exe
+release/windows/Tempo-Setup-1.3.0.exe
 release/windows/win-unpacked/Tempo.exe
 ```
 
@@ -103,14 +107,24 @@ Windows 端使用 Electron 内建的 `tempo://` 安全协议加载打包后的�
    - WebDAV 地址：`https://dav.jianguoyun.com/dav/`（默认已填）
    - 账号邮箱
    - **应用密码**（不是坚果云登录密码）
-   - 同步文件路径：`Tempo/tempo-sync.json`（默认）
+   - 同步文件路径：`tempo-sync.json`（默认写在 WebDAV 根目录）
 3. 点击「测试连接」，成功后「保存并启用同步」。
 4. 在第二台设备填写同样的地址、账号、应用密码和文件路径。
 5. 两端登录的是同一份 WebDAV 文件即可同步。
 
+如果你希望把文件放进子目录（例如 `Tempo/tempo-sync.json`），请先在坚果云中创建该目录；同步客户端不会再用 MKCOL 自动建目录，以避免 Android WebView 的 HTTP 方法限制。设置里有「改用根目录文件」按钮。
+
+同步策略：
+
+- 默认每 15 分钟检查一次，可设为仅手动或 5 / 15 / 30 / 60 分钟。
+- 本地编辑不会立即触发上传；同步徽标会显示“待同步”。
+- 自动检查只发 `HEAD` 比较 ETag；两端都没变化时不会下载或上传文件。
+- 同步方向可选：双向合并、仅发送（本机覆盖云端）、仅接收（云端覆盖本机）。
+- 设置页同步卡片提供“立即同步”。
+
 同步原理：
 
-- 每次本地修改约 900ms 后触发同步；窗口重新获得焦点、联网恢复、每 30 秒也会自动同步。
+- 定时检查到本地或远端有变化后才执行合并；窗口重新获得焦点或联网恢复不会强制立即同步。
 - 同步文件包含任务和项目，包括软删除墓碑。
 - 拉取后按每条记录的 `updated_at` 做 LWW（最后修改优先）合并，再上传合并后的快照。
 - 上传使用 WebDAV 的 `ETag` / `If-Match` 条件写入；远端被另一台设备改过会收到 412，客户端会重新拉取合并后重试，避免盲目覆盖。
@@ -266,3 +280,6 @@ npm run android:apk  # 构建签名 Android APK
 npm run desktop:build# 构建 Windows 安装包
 npm run preview      # 预览 Web 构建
 ```
+
+
+

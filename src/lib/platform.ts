@@ -22,6 +22,7 @@ interface TempoDesktopBridge {
   platform: string
   versions: { electron: string; chrome: string }
   httpRequest: (options: DesktopHttpRequest) => Promise<DesktopHttpResponse>
+  setZoomFactor: (factor: number) => Promise<number>
 }
 
 declare global {

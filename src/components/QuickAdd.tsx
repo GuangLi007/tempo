@@ -111,7 +111,7 @@ export function QuickAdd() {
   }
 
   return (
-    <div className="modal-layer" role="presentation">
+    <div className="modal-layer quick-add-layer" role="presentation">
       <div className="modal-scrim" onClick={closeQuickAdd} />
       <form
         className="quick-add modal-card"
@@ -131,10 +131,19 @@ export function QuickAdd() {
             <span className="quick-add-spark" />
             新任务
           </span>
-          <button type="button" className="text-button muted" onClick={closeQuickAdd}>
-            取消
-            <kbd>Esc</kbd>
-          </button>
+          <div className="quick-add-top-actions">
+            <button type="button" className="text-button muted" onClick={closeQuickAdd}>
+              取消
+              <kbd>Esc</kbd>
+            </button>
+            <button
+              type="submit"
+              className="button primary quick-add-mobile-submit"
+              disabled={!title.trim() || submitting}
+            >
+              创建
+            </button>
+          </div>
         </div>
 
         <input
@@ -145,6 +154,7 @@ export function QuickAdd() {
           placeholder="准备做点什么？"
           aria-label="任务标题"
           maxLength={180}
+          enterKeyHint="done"
         />
 
         <div className="quick-add-options">

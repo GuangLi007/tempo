@@ -29,6 +29,7 @@ import { SyncBadge } from '../components/SyncBadge'
 import { isAndroidShell, isElectronShell, isNativeShell } from '../lib/platform'
 import { WebDavSettings } from '../components/WebDavSettings'
 import { AiSettings } from '../components/AiSettings'
+import { readWebDavConfig, wipeWebDavData } from '../lib/webdav'
 
 interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>
@@ -55,6 +56,8 @@ export function Settings() {
     displayName,
     setDisplayName,
     notify,
+    uiScale,
+    setUiScale,
   } = usePlanner()
   const { status, lastSyncedAt, error, pendingCount, syncNow, cloudEnabled, provider } =
     useSync()
@@ -63,6 +66,7 @@ export function Settings() {
   const [importing, setImporting] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
   const [confirmDemo, setConfirmDemo] = useState(false)
+  const [resetBusy, setResetBusy] = useState<'clear' | 'demo' | null>(null)
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
   const [installed, setInstalled] = useState(isNativeShell)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -124,26 +128,66 @@ export function Settings() {
     }
   }
 
+  const wipeRemoteIfNeeded = async () => {
+    if (provider !== 'webdav') return
+    const config = readWebDavConfig()
+    if (!config) throw new Error('WebDAV 配置不存在，无法清除云端数据')
+    await wipeWebDavData(config)
+  }
+
   const handleClear = async () => {
     if (!confirmClear) {
       setConfirmClear(true)
-      window.setTimeout(() => setConfirmClear(false), 4000)
+      window.setTimeout(() => setConfirmClear(false), 5000)
       return
     }
-    await clearAllData()
-    setConfirmClear(false)
-    notify('所有本地数据已清除')
+    setResetBusy('clear')
+    try {
+      await wipeRemoteIfNeeded()
+      await clearAllData()
+      setConfirmClear(false)
+      notify(
+        provider === 'webdav'
+          ? '本机与 WebDAV 中的任务、项目已清除'
+          : '所有本地数据已清除',
+      )
+    } catch (error) {
+      notify(
+        error instanceof Error ? error.message : '清除失败，请稍后重试',
+        'error',
+      )
+    } finally {
+      setResetBusy(null)
+    }
   }
 
   const handleResetDemo = async () => {
     if (!confirmDemo) {
       setConfirmDemo(true)
-      window.setTimeout(() => setConfirmDemo(false), 4000)
+      window.setTimeout(() => setConfirmDemo(false), 5000)
       return
     }
-    await resetDemoData()
-    setConfirmDemo(false)
-    notify('示例数据已恢复', 'success')
+    setResetBusy('demo')
+    try {
+      // Wipe remote tombstones first so old synced examples cannot merge back
+      // with the freshly recreated sample set.
+      await wipeRemoteIfNeeded()
+      await resetDemoData()
+      setConfirmDemo(false)
+      notify(
+        provider === 'webdav'
+          ? '示例数据已恢复，旧的同步数据已清理'
+          : '示例数据已恢复',
+        'success',
+      )
+    } catch (error) {
+      notify(
+        error instanceof Error ? error.message : '恢复示例失败，请稍后重试',
+        'error',
+      )
+    } finally {
+      setResetBusy(null)
+    }
   }
 
   const handleInstall = async () => {
@@ -242,7 +286,7 @@ export function Settings() {
             <div className="settings-card-header">
               <div>
                 <h2>同步</h2>
-                <p>本地优先。网络恢复后，修改会自动上传。</p>
+                <p>本地优先。修改会按同步设置上传；WebDAV 默认每 15 分钟检查一次。</p>
               </div>
               <div className="sync-header-badges">
                 <span className="sync-provider-chip">
@@ -293,7 +337,7 @@ export function Settings() {
                     ? '不适用'
                     : provider === 'webdav'
                       ? pendingCount > 0
-                        ? `${pendingCount} 项本地修改`
+                        ? '有本地修改'
                         : '没有待同步修改'
                       : `${pendingCount} 项修改`}
                 </strong>
@@ -324,8 +368,10 @@ export function Settings() {
             <WebDavSettings />
 
             <div className="sync-rule-note">
-              冲突规则：同一条记录以最后修改时间为准；同步失败时本地修改不会被覆盖，并会自动重试。
-              使用 WebDAV 时以文件内每条记录的更新时间合并，上传前会用 ETag 检查远端是否被其他设备修改。
+              冲突规则：同一条记录以最后修改时间为准；同步失败时本地修改不会被覆盖，
+              WebDAV 会在下次定时同步或点击「立即同步」时重试。
+              使用 WebDAV 时以文件内每条记录的更新时间合并，上传前会用 ETag 检查远端是否被其他设备修改；
+              空闲检查只发 HEAD，不会反复下载或上传整个文件。
             </div>
           </section>
 
@@ -380,6 +426,33 @@ export function Settings() {
                 )
               })}
             </div>
+
+            {isElectronShell && (
+              <div className="ui-scale-setting">
+                <div className="ui-scale-copy">
+                  <span className="field-label">Windows 界面大小</span>
+                  <p>缩放整个窗口的字体与间距，立即生效并记住选择。</p>
+                </div>
+                <div className="ui-scale-options" role="group" aria-label="界面缩放">
+                  {[
+                    { value: 0.9, label: '紧凑', hint: '90%' },
+                    { value: 1, label: '标准', hint: '100%' },
+                    { value: 1.1, label: '较大', hint: '110%' },
+                    { value: 1.2, label: '特大', hint: '120%' },
+                  ].map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      className={Math.abs(uiScale - option.value) < 0.01 ? 'active' : ''}
+                      onClick={() => setUiScale(option.value)}
+                    >
+                      <span>{option.label}</span>
+                      <small>{option.hint}</small>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
 
           <section id="settings-data" className="settings-card">
@@ -441,15 +514,23 @@ export function Settings() {
                   <RotateCcw size={16} />
                   <div>
                     <strong>恢复示例数据</strong>
-                    <p>清空现有内容并重新载入一组演示任务。</p>
+                    <p>
+                      清空现有内容并重新载入一组演示任务
+                      {provider === 'webdav' ? '；会同时清理 WebDAV 中的旧同步记录' : ''}。
+                    </p>
                   </div>
                 </div>
                 <button
                   type="button"
                   className={`button ghost small${confirmDemo ? ' danger' : ''}`}
                   onClick={() => void handleResetDemo()}
+                  disabled={resetBusy !== null}
                 >
-                  {confirmDemo ? '确认恢复？' : '恢复示例'}
+                  {resetBusy === 'demo'
+                    ? '清理并恢复中…'
+                    : confirmDemo
+                      ? '确认恢复？'
+                      : '恢复示例'}
                 </button>
               </div>
             )}
@@ -459,15 +540,24 @@ export function Settings() {
                 <Trash2 size={16} />
                 <div>
                   <strong>清除所有数据</strong>
-                  <p>永久删除此工作区内的全部任务与项目，操作无法撤销。</p>
+                  <p>
+                    {provider === 'webdav'
+                      ? '永久删除本机与 WebDAV 同步文件中的全部任务和项目；其他设备下次同步后会一并清空。'
+                      : '永久删除此工作区内的全部任务与项目，操作无法撤销。'}
+                  </p>
                 </div>
               </div>
               <button
                 type="button"
                 className={`button small${confirmClear ? ' danger-solid' : ' danger-ghost'}`}
                 onClick={() => void handleClear()}
+                disabled={resetBusy !== null}
               >
-                {confirmClear ? '再次点击确认清除' : '清除数据'}
+                {resetBusy === 'clear'
+                  ? '清除中…'
+                  : confirmClear
+                    ? '再次点击确认清除'
+                    : '清除数据'}
               </button>
             </div>
           </section>
@@ -531,7 +621,7 @@ export function Settings() {
                 <div className="about-mark">T</div>
                 <div>
                   <strong>Tempo</strong>
-                  <span>个人任务与时间管理 · V1.1.0</span>
+                  <span>个人任务与时间管理 · V1.3.0</span>
                 </div>
               </div>
               <span className="about-local">

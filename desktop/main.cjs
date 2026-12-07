@@ -54,6 +54,7 @@ function createWindow() {
 
   Menu.setApplicationMenu(null)
   nativeTheme.themeSource = 'dark'
+  mainWindow.webContents.setZoomFactor(1.1)
 
   void mainWindow.loadURL(`${APP_SCHEME}://app/index.html`)
 
@@ -95,6 +96,16 @@ const ALLOWED_HTTP_METHODS = new Set([
   'DELETE',
   'HEAD',
 ])
+
+ipcMain.handle('tempo:set-zoom-factor', (event, factor) => {
+  const window = BrowserWindow.fromWebContents(event.sender)
+  const numeric = Number(factor)
+  const clamped = Number.isFinite(numeric)
+    ? Math.min(1.4, Math.max(0.85, numeric))
+    : 1.1
+  window?.webContents.setZoomFactor(clamped)
+  return clamped
+})
 
 ipcMain.handle('tempo:http-request', async (_event, options = {}) => {
   const rawUrl = String(options.url ?? '')

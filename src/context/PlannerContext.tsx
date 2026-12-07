@@ -14,6 +14,7 @@ import type { Project, Task } from '../types'
 import { getDB, notifyDataChanged } from '../data/db'
 import { seedIfEmpty } from '../data/seed'
 import { createTask } from '../data/models'
+import { isElectronShell } from '../lib/platform'
 
 export type Theme = 'dark' | 'light' | 'system'
 
@@ -47,6 +48,8 @@ interface PlannerContextValue {
   setTheme: (theme: Theme) => void
   displayName: string
   setDisplayName: (name: string) => void
+  uiScale: number
+  setUiScale: (scale: number) => void
 }
 
 const PlannerContext = createContext<PlannerContextValue | null>(null)
@@ -66,6 +69,12 @@ function readStoredTheme(): Theme {
   return stored === 'light' || stored === 'system' || stored === 'dark' ? stored : 'dark'
 }
 
+function readUiScale(): number {
+  const stored = Number(localStorage.getItem('tempo.uiScale'))
+  if (Number.isFinite(stored) && stored >= 0.85 && stored <= 1.4) return stored
+  return isElectronShell ? 1.1 : 1
+}
+
 export function PlannerProvider({ children }: { children: ReactNode }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const openTaskId = searchParams.get('task')
@@ -78,6 +87,7 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
   const [displayName, setDisplayNameState] = useState(
     () => localStorage.getItem('tempo.displayName') ?? '',
   )
+  const [uiScale, setUiScaleState] = useState<number>(readUiScale)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const seeded = useRef(false)
 
@@ -120,6 +130,19 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
     setDisplayNameState(next)
     localStorage.setItem('tempo.displayName', next)
   }, [])
+
+  const setUiScale = useCallback((scale: number) => {
+    const next = Math.min(1.4, Math.max(0.85, scale))
+    setUiScaleState(next)
+    localStorage.setItem('tempo.uiScale', String(next))
+  }, [])
+
+  useEffect(() => {
+    if (!isElectronShell || !window.tempoDesktop?.setZoomFactor) return
+    void window.tempoDesktop.setZoomFactor(uiScale).catch(() => {
+      // Zoom is a preference; never block the app if the shell cannot apply it.
+    })
+  }, [uiScale])
 
   const notify = useCallback(
     (message: string, tone: 'default' | 'success' | 'error' = 'default') => {
@@ -221,6 +244,8 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
       setTheme,
       displayName,
       setDisplayName,
+      uiScale,
+      setUiScale,
     }),
     [
       allTasks,
@@ -246,6 +271,8 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
       setTheme,
       displayName,
       setDisplayName,
+      uiScale,
+      setUiScale,
     ],
   )
 
