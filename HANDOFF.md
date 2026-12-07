@@ -491,8 +491,11 @@ AI 返回 `project_id: null` 时，新建任务会进入 Inbox（未归项目）
 - Android SDK：`D:\Pack\Android\Sdk`（`android/local.properties` 已改为该路径）
 - Gradle user home：`D:\Pack\Gradle`
 - npm cache：`D:\Pack\npm-cache`（用户 `.npmrc` 已设置）
+- npm 全局前缀：`D:\Pack\npm-global`
 - pip cache：`D:\Pack\pip-cache`
+- Python 3.13：`D:\Pack\Python\Python313`（PATH、HKCU PythonCore 注册表、`py` 启动器已指向 D）
 - Electron 缓存：`D:\Pack\electron\Cache`、`D:\Pack\electron-builder\Cache`
+- Android 用户目录/AVD：`D:\Pack\Android\.android`（`ANDROID_USER_HOME` / `ANDROID_AVD_HOME`）
 - compileSdk/targetSdk：35
 - minSdk：23
 
@@ -516,7 +519,12 @@ npx cap sync android
 
 `npm run android:apk` 会走 `gradlew.bat`（8.11.1）。用 8.11.1 + `--offline` 目前会提示 AGP 缓存不可用；可联网运行一次，或继续使用已经验证的 Gradle 8.9 命令。
 
-> 系统级遗留：`C:\Program Files\Common Files\Oracle\Java\javapath` 仍在 Machine PATH，普通权限无法移除；它会让裸 `java` 命令优先命中 C 盘的 Oracle 启动器。Android 构建已通过 `org.gradle.java.home` 强制使用 D 盘 JDK 21。旧 `C:\Program Files\Java\jdk-21` 也因 ACL/管理员权限暂时无法删除（约 0.31 GB）；需要管理员权限做最终清理。
+> 2026-12-07 已通过 UAC 管理员脚本完成：
+> - 删除旧 `C:\Program Files\Java\jdk-21`（D 盘 JDK 已先验证）；
+> - 从 Machine PATH 移除 `C:\Program Files\Common Files\Oracle\Java\javapath`；
+> - 删除 Oracle javapath 目录。
+>
+> 注意：当前已经运行的 DSH/终端/IDE 进程仍继承旧环境，需要重启终端、IDE 或 DSH 才能看到新的 D 盘 PATH；脚本中显式设置 `JAVA_HOME` 不依赖重启。
 
 ### 8.2 签名
 
@@ -671,13 +679,22 @@ Get-FileHash -Algorithm SHA256 release\windows\Tempo-Windows-Portable-<v>.zip
 - 移动端新建任务全屏、输入框在顶部；密码字段是 text + 遮罩，可粘贴。
 - Windows UI 缩放 mock preload 后点击 120% 能调用 `setZoomFactor` 并持久化。
 
-### 11.3 产物
+### 11.3 工具链迁移验证
+
+- JDK 21 / Android SDK / Gradle 缓存已迁移到 `D:\Pack`。
+- 使用 D 盘工具链执行 `:app:assembleRelease` 成功（Gradle 8.9，离线缓存）。
+- Python 3.13 已迁移；`python`、`py -3.13`、`pip.exe`、`hf.exe` 均验证从 D 盘执行；Python 控制台脚本已用 distlib 重建。
+- npm 全局前缀已改为 `D:\Pack\npm-global`，npm cache 已改为 `D:\Pack\npm-cache`。
+- `ANDROID_USER_HOME` / `ANDROID_AVD_HOME` 已指向 D 盘。
+- 通过 UAC 管理员脚本删除了旧 JDK、移除了 Oracle javapath 的 Machine PATH，并删除该 shim。
+
+### 11.4 产物
 
 - APK 版本：`com.tempo.planner`，versionCode 5，versionName 1.3.0，v1+v2 签名有效。
 - Windows asar 包含最新 dist-native、Electron IPC（http/zoom）。
 - GitHub v1.3.0 Release 5 个附件全部 `uploaded`，大小与 SHA 已核对。
 
-### 11.4 未验证/不能声称
+### 11.5 未验证/不能声称
 
 - **没有**真实坚果云账号的端到端测试；只用 mock WebDAV。
 - **没有**真实 AI 服务/真实 API Key 测试；只用 mock。
@@ -720,6 +737,9 @@ Get-FileHash -Algorithm SHA256 release\windows\Tempo-Windows-Portable-<v>.zip
 20. WebDAV 路径如果含子目录，必须手动存在；不要恢复 MKCOL。
 21. Windows 单文件 portable 目标构建可能卡住；发布用 NSIS + 自建 ZIP。
 22. 若用户粘贴同步文件内容到聊天，可能暴露任务数据；提醒注意隐私。
+23. Python 控制台脚本已重建；如果某个第三方包仍写死旧 C 路径，用 `python -m pip install --force-reinstall <包>` 重建，避免直接手改 `.exe`。
+24. 工具链路径变更后，已经运行的 DSH/终端/IDE 不会自动继承新环境；需要重启。项目构建命令在文档中显式设置 `JAVA_HOME`/`ANDROID_HOME`/`GRADLE_USER_HOME`。
+25. `C:\Program Files\Common Files\Oracle\Java` 空父目录（如果仍存在）只是系统残留，不再参与 Java 发现；可管理员删除。
 
 ---
 
