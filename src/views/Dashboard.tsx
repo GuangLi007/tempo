@@ -237,7 +237,7 @@ export function Dashboard() {
               />
             ) : (
               <div className="today-schedule">
-                {todayTasks.slice(0, 6).map((task) => {
+                {todayTasks.map((task) => {
                   const project = task.project_id ? projectMap.get(task.project_id) : null
                   const start = toDate(task.start_at)
                   const due = toDate(task.due_at)
@@ -293,12 +293,6 @@ export function Dashboard() {
               </div>
             )}
 
-            {todayTasks.length > 6 && (
-              <Link to="/today" className="schedule-more">
-                还有 {todayTasks.length - 6} 项安排
-                <ChevronRight size={13} />
-              </Link>
-            )}
             <button
               type="button"
               className="quick-add-row"
