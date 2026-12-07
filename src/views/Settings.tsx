@@ -71,9 +71,29 @@ export function Settings() {
   const [installed, setInstalled] = useState(isNativeShell)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  const [activeSection, setActiveSection] = useState('settings-account')
+
   useEffect(() => {
     setNameDraft(displayName)
   }, [displayName])
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            setActiveSection(entry.target.id)
+          }
+        })
+      },
+      { rootMargin: '-20% 0px -60% 0px' }
+    )
+
+    const sections = document.querySelectorAll('.settings-card')
+    sections.forEach((section) => observer.observe(section))
+
+    return () => observer.disconnect()
+  }, [])
 
   useEffect(() => {
     const onPrompt = (event: Event) => {
@@ -210,12 +230,12 @@ export function Settings() {
 
       <div className="settings-layout">
         <aside className="settings-nav">
-          <a href="#settings-account">账户与工作区</a>
-          <a href="#settings-sync">同步</a>
-          <a href="#settings-ai">AI 助手</a>
-          <a href="#settings-appearance">外观</a>
-          <a href="#settings-data">数据</a>
-          <a href="#settings-app">应用与支持</a>
+          <a href="#settings-account" className={activeSection === 'settings-account' ? 'active' : ''}>账户与工作区</a>
+          <a href="#settings-sync" className={activeSection === 'settings-sync' ? 'active' : ''}>同步</a>
+          <a href="#settings-ai" className={activeSection === 'settings-ai' ? 'active' : ''}>AI 助手</a>
+          <a href="#settings-appearance" className={activeSection === 'settings-appearance' ? 'active' : ''}>外观</a>
+          <a href="#settings-data" className={activeSection === 'settings-data' ? 'active' : ''}>数据</a>
+          <a href="#settings-app" className={activeSection === 'settings-app' ? 'active' : ''}>应用与支持</a>
         </aside>
 
         <div className="settings-content">
