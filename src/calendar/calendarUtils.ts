@@ -1,5 +1,6 @@
 import { differenceInCalendarDays, isSameDay, startOfDay } from 'date-fns'
 import type { Task } from '../types'
+import { isFullDayTask } from '../lib/dates'
 
 export const HOUR_HEIGHT = 56
 
@@ -9,6 +10,8 @@ export interface PositionedEvent {
   endMinutes: number
   lane: number
   columns: number
+  /** How many lanes this event actually occupies (>=1, <= columns). */
+  span: number
   conflict: boolean
 }
 
@@ -29,9 +32,17 @@ export function taskEndDate(task: Task): Date {
   return end
 }
 
+export function isAllDayTask(task: Task): boolean {
+  if (isFullDayTask(task)) return true
+  if (task.start_at) return false
+  if (!task.due_at) return false
+  return !Number.isNaN(new Date(task.due_at).getTime())
+}
+
 export function timedTasksForDay(tasks: Task[], day: Date): Task[] {
   return tasks
     .filter((task) => {
+      if (isAllDayTask(task)) return false
       const start = taskStartDate(task)
       return start && isSameDay(start, day)
     })
@@ -40,10 +51,16 @@ export function timedTasksForDay(tasks: Task[], day: Date): Task[] {
 
 export function allDayTasksForDay(tasks: Task[], day: Date): Task[] {
   return tasks.filter((task) => {
-    if (task.start_at) return false
-    if (!task.due_at) return false
-    const due = new Date(task.due_at)
-    return !Number.isNaN(due.getTime()) && isSameDay(due, day)
+    if (!isAllDayTask(task)) return false
+    const start = taskStartDate(task)
+    if (start) {
+      const startDay = startOfDay(start)
+      const endDay = startOfDay(taskEndDate(task))
+      const target = startOfDay(day)
+      return target >= startDay && target < endDay
+    }
+    const due = task.due_at ? new Date(task.due_at) : null
+    return !!due && !Number.isNaN(due.getTime()) && isSameDay(due, day)
   })
 }
 
@@ -62,6 +79,7 @@ export function layoutDayEvents(tasks: Task[], day: Date): PositionedEvent[] {
       endMinutes: Math.max(minutesOnDay(end, day), minutesOnDay(start, day) + 15),
       lane: 0,
       columns: 1,
+      span: 1,
       conflict: false,
     }
   })
@@ -91,6 +109,29 @@ export function layoutDayEvents(tasks: Task[], day: Date): PositionedEvent[] {
     const columns = laneEnds.length
     for (const event of group) {
       event.columns = columns
+    }
+
+    // Widen an event into neighbouring lanes while they stay free for its
+    // whole duration, so a long block is not squeezed by a short meeting
+    // that merely happens to overlap it. This is what makes the week view
+    // readable without a fully tiled layout.
+    if (columns > 1) {
+      for (const event of group) {
+        let span = 1
+        while (event.lane + span < columns) {
+          const lane = event.lane + span
+          const blocked = group.some(
+            (other) =>
+              other !== event &&
+              other.lane === lane &&
+              other.startMinutes < event.endMinutes &&
+              other.endMinutes > event.startMinutes,
+          )
+          if (blocked) break
+          span += 1
+        }
+        event.span = span
+      }
     }
 
     if (group.length > 1) {

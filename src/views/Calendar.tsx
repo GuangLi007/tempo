@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   addDays,
@@ -9,46 +9,79 @@ import {
   format,
   isSameMonth,
   isValid,
+  startOfDay,
   startOfMonth,
   startOfWeek,
 } from 'date-fns'
 import { zhCN } from 'date-fns/locale'
-import {
-  AlertTriangle,
-  ChevronLeft,
-  ChevronRight,
-  Move,
-  Plus,
-} from 'lucide-react'
+import { AlertTriangle, ChevronLeft, ChevronRight, Move } from 'lucide-react'
 import { usePlanner } from '../context/PlannerContext'
 import { fromDateKey, isTaskOnDay } from '../lib/dates'
 import { countConflicts } from '../calendar/calendarUtils'
 import { TimeGrid } from '../calendar/TimeGrid'
 import { MonthView } from '../calendar/MonthView'
-import { DayAgenda } from '../calendar/DayAgenda'
+import { AgendaList } from '../calendar/AgendaList'
 
-type CalendarView = 'day' | 'week' | 'month'
+type CalendarView = 'list' | 'timeline' | 'overview' | 'week' | 'month'
 
-const VIEW_LABELS: Record<CalendarView, string> = {
-  day: '日',
-  week: '周',
-  month: '月',
+const MOBILE_MODES: Array<{ id: CalendarView; label: string }> = [
+  { id: 'list', label: '列表' },
+  { id: 'timeline', label: '时间轴' },
+  { id: 'overview', label: '总览' },
+]
+
+const DESKTOP_MODES: Array<{ id: CalendarView; label: string }> = [
+  { id: 'week', label: '周' },
+  { id: 'month', label: '月' },
+]
+
+function normalizeView(raw: string | null): CalendarView | null {
+  if (raw === 'day' || raw === 'timeline') return 'timeline'
+  if (raw === 'list') return 'list'
+  if (raw === 'overview') return 'overview'
+  if (raw === 'week') return 'week'
+  if (raw === 'month') return 'month'
+  return null
+}
+
+function useIsMobile(): boolean {
+  const [mobile, setMobile] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      window.matchMedia('(max-width: 800px)').matches,
+  )
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 800px)')
+    const update = () => setMobile(query.matches)
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  return mobile
 }
 
 export function Calendar() {
-  const { tasks, projectMap, openTask, openQuickAdd } = usePlanner()
+  const { tasks, projectMap, openTask } = usePlanner()
   const [searchParams, setSearchParams] = useSearchParams()
-  const rawView = searchParams.get('view')
-  const defaultView: CalendarView =
-    typeof window !== 'undefined' && window.innerWidth <= 800 ? 'day' : 'week'
+  const isMobile = useIsMobile()
+  const modes = isMobile ? MOBILE_MODES : DESKTOP_MODES
+
+  const requestedView = normalizeView(searchParams.get('view'))
   const view: CalendarView =
-    rawView === 'day' || rawView === 'month' || rawView === 'week' ? rawView : defaultView
+    requestedView && modes.some((mode) => mode.id === requestedView)
+      ? requestedView
+      : modes[0].id
+
   const rawDate = searchParams.get('date')
   const parsed = rawDate ? fromDateKey(rawDate) : new Date()
   const anchor = isValid(parsed) ? parsed : new Date()
 
   const days = useMemo(() => {
-    if (view === 'day') return [anchor]
+    if (view === 'timeline') return [anchor]
+    if (view === 'list') {
+      const start = startOfDay(anchor)
+      return eachDayOfInterval({ start, end: addDays(start, 29) })
+    }
     if (view === 'week') {
       const start = startOfWeek(anchor, { weekStartsOn: 1 })
       return eachDayOfInterval({ start, end: addDays(start, 6) })
@@ -64,8 +97,12 @@ export function Calendar() {
   const conflictCount = countConflicts(tasks, days)
 
   const title = useMemo(() => {
-    if (view === 'day') return format(anchor, 'M 月 d 日 · EEEE', { locale: zhCN })
-    if (view === 'month') return format(anchor, 'yyyy 年 M 月', { locale: zhCN })
+    if (view === 'timeline') {
+      return format(anchor, 'M 月 d 日 · EEEE', { locale: zhCN })
+    }
+    if (view === 'month' || view === 'overview' || view === 'list') {
+      return format(anchor, 'yyyy 年 M 月', { locale: zhCN })
+    }
     const start = startOfWeek(anchor, { weekStartsOn: 1 })
     const end = addDays(start, 6)
     if (isSameMonth(start, end)) {
@@ -81,14 +118,44 @@ export function Calendar() {
     setSearchParams(params, { replace: true })
   }
 
+  const openDay = (day: Date) => {
+    updateParams({ view: isMobile ? 'timeline' : 'week', date: day })
+  }
+
   const navigate = (direction: -1 | 1) => {
     const date =
-      view === 'day'
+      view === 'timeline'
         ? addDays(anchor, direction)
         : view === 'week'
           ? addDays(anchor, direction * 7)
-          : addMonths(anchor, direction)
+          : view === 'list'
+            ? addDays(anchor, direction * 14)
+            : addMonths(anchor, direction)
     updateParams({ date })
+  }
+
+  const swipeStart = useRef<{ x: number; y: number } | null>(null)
+  const onMonthTouchStart = (event: React.TouchEvent) => {
+    if (event.touches.length !== 1) {
+      swipeStart.current = null
+      return
+    }
+    const touch = event.touches[0]
+    swipeStart.current = { x: touch.clientX, y: touch.clientY }
+  }
+  const onMonthTouchEnd = (event: React.TouchEvent) => {
+    const start = swipeStart.current
+    swipeStart.current = null
+    if (!start) return
+    const touch = event.changedTouches[0]
+    const deltaX = touch.clientX - start.x
+    const deltaY = touch.clientY - start.y
+    if (
+      Math.abs(deltaX) > 56 &&
+      Math.abs(deltaX) > Math.abs(deltaY) * 1.4
+    ) {
+      navigate(deltaX > 0 ? -1 : 1)
+    }
   }
 
   return (
@@ -96,127 +163,102 @@ export function Calendar() {
       <header className="calendar-toolbar">
         <div className="calendar-title-block">
           <div className="eyebrow">日历</div>
-          <h1>{title}</h1>
+          <div className="calendar-title-row">
+            <button
+              type="button"
+              className="calendar-step"
+              onClick={() => navigate(-1)}
+              aria-label="上一时间段"
+            >
+              <ChevronLeft size={15} />
+            </button>
+            <h1>{title}</h1>
+            <button
+              type="button"
+              className="calendar-step"
+              onClick={() => navigate(1)}
+              aria-label="下一时间段"
+            >
+              <ChevronRight size={15} />
+            </button>
+          </div>
           <div className="calendar-meta">
             <span>{visibleTasks.length} 项安排</span>
+            <span className="meta-separator">·</span>
             {conflictCount > 0 ? (
-              <>
-                <span className="meta-separator">·</span>
-                <span className="calendar-conflict-meta">
-                  <AlertTriangle size={12} />
-                  {conflictCount} 处时间冲突
-                </span>
-              </>
+              <span className="calendar-conflict-meta">
+                <AlertTriangle size={12} />
+                {conflictCount} 处时间冲突
+              </span>
             ) : (
-              <>
-                <span className="meta-separator">·</span>
-                <span>时间安排清晰</span>
-              </>
+              <span>时间安排清晰</span>
             )}
           </div>
         </div>
 
-        <div className="calendar-controls">
-          <div className="calendar-nav">
+        <div className="calendar-modes" role="tablist" aria-label="日历视图">
+          {modes.map((mode) => (
             <button
+              key={mode.id}
               type="button"
-              className="icon-button calendar-arrow"
-              onClick={() => navigate(-1)}
-              aria-label="上一时间段"
+              role="tab"
+              aria-selected={view === mode.id}
+              className={view === mode.id ? 'active' : ''}
+              onClick={() => updateParams({ view: mode.id })}
             >
-              <ChevronLeft size={16} />
+              {mode.label}
             </button>
-            <button
-              type="button"
-              className="calendar-today-button"
-              onClick={() => updateParams({ date: new Date() })}
-            >
-              今天
-            </button>
-            <button
-              type="button"
-              className="icon-button calendar-arrow"
-              onClick={() => navigate(1)}
-              aria-label="下一时间段"
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
-          <div className="view-switcher" role="tablist" aria-label="日历视图">
-            {(['day', 'week', 'month'] as CalendarView[]).map((item) => (
-              <button
-                key={item}
-                type="button"
-                role="tab"
-                aria-selected={view === item}
-                className={view === item ? 'active' : ''}
-                onClick={() => updateParams({ view: item })}
-              >
-                {VIEW_LABELS[item]}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            className="button primary small calendar-add-button"
-            onClick={() =>
-              openQuickAdd({ date: format(anchor, 'yyyy-MM-dd') })
-            }
-          >
-            <Plus size={14} />
-            新建
-          </button>
+          ))}
         </div>
       </header>
 
-      {view !== 'day' && (
-        <div className="calendar-mobile-note">
-          周视图与月视图可左右滑动，查看完整安排
-        </div>
-      )}
-
-      {view === 'month' ? (
-        <MonthView
-          days={days}
-          anchor={anchor}
+      {view === 'list' ? (
+        <AgendaList
+          start={anchor}
           tasks={tasks}
           projectMap={projectMap}
           onOpenTask={openTask}
-          onCreate={(day) => openQuickAdd({ date: format(day, 'yyyy-MM-dd') })}
-          onOpenDay={(day) => updateParams({ view: 'day', date: day })}
+          onOpenDay={openDay}
         />
-      ) : view === 'day' ? (
-        <div className="calendar-day-layout">
-          <TimeGrid
+      ) : view === 'overview' || view === 'month' ? (
+        <div
+          className="calendar-swipe-area"
+          onTouchStart={onMonthTouchStart}
+          onTouchEnd={onMonthTouchEnd}
+        >
+          <MonthView
             days={days}
+            anchor={anchor}
             tasks={tasks}
             projectMap={projectMap}
             onOpenTask={openTask}
-            onSelectDay={(day) => updateParams({ view: 'day', date: day })}
-          />
-          <DayAgenda
-            day={anchor}
-            tasks={tasks}
-            projectMap={projectMap}
-            onOpenTask={openTask}
-            onQuickAdd={() => openQuickAdd({ date: format(anchor, 'yyyy-MM-dd') })}
+            onOpenDay={openDay}
           />
         </div>
+      ) : view === 'timeline' ? (
+        <TimeGrid
+          days={days}
+          tasks={tasks}
+          projectMap={projectMap}
+          onOpenTask={openTask}
+          onSelectDay={(day) => updateParams({ date: day })}
+          onNavigateDay={(direction) => navigate(direction)}
+        />
       ) : (
         <TimeGrid
           days={days}
           tasks={tasks}
           projectMap={projectMap}
           onOpenTask={openTask}
-          onSelectDay={(day) => updateParams({ view: 'day', date: day })}
+          onSelectDay={(day) => updateParams({ date: day })}
         />
       )}
 
       <div className="calendar-footer">
         <span className="calendar-drag-hint">
           <Move size={12} />
-          拖动任务调整时间与日期
-          {view !== 'month' && <span>· 拖动底部边缘调整时长</span>}
+          {isMobile ? '长按任务后拖动调整时间' : '拖动任务调整时间'}
+          {view === 'week' && <span>· 拖动底部边缘调整时长</span>}
         </span>
         <div className="calendar-legend">
           {projectMap.size > 0 &&

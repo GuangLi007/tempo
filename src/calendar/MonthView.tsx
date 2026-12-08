@@ -1,8 +1,8 @@
 import { format, isSameDay, isSameMonth } from 'date-fns'
 import { zhCN } from 'date-fns/locale'
-import { AlarmClock, Plus } from 'lucide-react'
+import { AlarmClock } from 'lucide-react'
 import type { Project, Task } from '../types'
-import { formatTime } from '../lib/dates'
+import { formatTime, isFullDayTask } from '../lib/dates'
 
 function tasksForMonthDay(tasks: Task[], day: Date): Task[] {
   return tasks
@@ -22,7 +22,6 @@ export function MonthView({
   tasks,
   projectMap,
   onOpenTask,
-  onCreate,
   onOpenDay,
 }: {
   days: Date[]
@@ -30,7 +29,6 @@ export function MonthView({
   tasks: Task[]
   projectMap: Map<string, Project>
   onOpenTask: (id: string) => void
-  onCreate: (day: Date) => void
   onOpenDay: (day: Date) => void
 }) {
   const today = new Date()
@@ -51,29 +49,16 @@ export function MonthView({
             <div
               key={day.toISOString()}
               className={`month-cell${outside ? ' outside' : ''}${isToday ? ' today' : ''}`}
-              onClick={() => onCreate(day)}
+              onClick={() => onOpenDay(day)}
               role="button"
               tabIndex={0}
               aria-label={`${format(day, 'M 月 d 日')}，${dayTasks.length} 项任务`}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') onCreate(day)
+                if (event.key === 'Enter') onOpenDay(day)
               }}
             >
               <div className="month-cell-top">
-                <button
-                  type="button"
-                  className="month-day-number"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    onOpenDay(day)
-                  }}
-                  title="查看这一天"
-                >
-                  {format(day, 'd')}
-                </button>
-                <span className="month-cell-plus">
-                  <Plus size={12} />
-                </span>
+                <span className="month-day-number">{format(day, 'd')}</span>
               </div>
               <div className="month-cell-tasks">
                 {visible.map((task) => {
@@ -95,7 +80,9 @@ export function MonthView({
                       title={task.title}
                     >
                       <span className="month-task-dot" />
-                      {task.start_at ? (
+                      {isFullDayTask(task) ? (
+                        <span className="month-task-time">全天</span>
+                      ) : task.start_at ? (
                         <span className="month-task-time">{formatTime(task.start_at)}</span>
                       ) : (
                         <AlarmClock size={10} className="month-task-due" />
@@ -113,7 +100,8 @@ export function MonthView({
                       onOpenDay(day)
                     }}
                   >
-                    +{dayTasks.length - 3} 项
+                    +{dayTasks.length - 3}
+                    <span className="month-more-suffix"> 项</span>
                   </button>
                 )}
               </div>

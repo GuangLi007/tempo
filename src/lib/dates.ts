@@ -39,7 +39,33 @@ export function formatTime(value: string | Date | null | undefined): string {
 export function formatTimeRange(start: string | null, end: string | null): string {
   if (!start) return ''
   if (!end) return formatTime(start)
+  const startDate = toDate(start)
+  const endDate = toDate(end)
+  if (startDate && endDate) {
+    const midnight =
+      startDate.getHours() === 0 && startDate.getMinutes() === 0
+    if (midnight) {
+      const nextDay = startOfDay(startDate)
+      nextDay.setDate(nextDay.getDate() + 1)
+      // A block that runs to (or past) the next midnight reads better as
+      // "all day" than as "00:00 – 00:00".
+      if (endDate.getTime() >= nextDay.getTime()) return '全天'
+    }
+  }
   return `${formatTime(start)} – ${formatTime(end)}`
+}
+
+export function isFullDayTask(task: Task): boolean {
+  const start = toDate(task.start_at)
+  const end = toDate(task.end_at)
+  if (!start || !end) return false
+  const startDay = startOfDay(start)
+  const nextDay = startOfDay(start)
+  nextDay.setDate(nextDay.getDate() + 1)
+  return (
+    start.getTime() <= startDay.getTime() + 60_000 &&
+    end.getTime() >= nextDay.getTime()
+  )
 }
 
 export function formatLongDate(date: Date): string {
