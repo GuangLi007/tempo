@@ -6,6 +6,13 @@ const nativeBuild = process.env.VITE_NATIVE === '1'
 
 export default defineConfig({
   base: nativeBuild ? './' : '/',
+  server: {
+    watch: {
+      // Native packaging writes large, sometimes locked binaries into these
+      // folders. Watching them can crash the dev server (EBUSY on electron.exe).
+      ignored: ['**/release/**', '**/dist/**', '**/dist-native/**', '**/android/**'],
+    },
+  },
   plugins: [
     react(),
     VitePWA({

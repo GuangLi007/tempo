@@ -5,7 +5,11 @@ import App from './App'
 import { isAndroidShell, isNativeShell } from './lib/platform'
 import { generateTestData } from './generateTestData'
 
-void generateTestData()
+// Demo data is a development aid only. Never seed a real install, and keep it
+// opt-in so a fresh local database stays empty unless explicitly requested.
+if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('seed')) {
+  void generateTestData()
+}
 
 async function prepareNativeRuntime() {
   if (!isNativeShell) {
