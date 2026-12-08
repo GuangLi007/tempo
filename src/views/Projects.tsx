@@ -6,7 +6,7 @@ import { PageHeader } from '../components/PageHeader'
 import { ProjectDialog } from '../components/ProjectDialog'
 
 export function Projects() {
-  const { projects, tasks, openQuickAdd } = usePlanner()
+  const { projects, tasks } = usePlanner()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const createOpen = searchParams.get('new') === '1'
@@ -157,17 +157,6 @@ export function Projects() {
                 <span>
                   {done} / {total} 已完成
                 </span>
-                <button
-                  type="button"
-                  className="project-add-task"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    openQuickAdd({ projectId: project.id })
-                  }}
-                >
-                  <Plus size={12} />
-                  任务
-                </button>
               </div>
             </article>
           ))}

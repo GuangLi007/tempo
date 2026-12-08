@@ -8639,3 +8639,552 @@ a.stat-cell:hover {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* =========================================================
+   Flat UI + mobile calendar overhaul (2026-12)
+   Deliberately appended last so it wins over the legacy
+   layered/glossy styles without rewriting the whole sheet.
+   ========================================================= */
+
+/* -- Flat surfaces ---------------------------------------- */
+
+:root,
+[data-theme='light'] {
+  --highlight-inset: 0 0 #0000;
+  --shadow-sm: none;
+}
+
+.app-main {
+  background: var(--bg);
+}
+
+.sidebar {
+  background: var(--sidebar-bg);
+}
+
+.logo-svg,
+.button,
+.button.primary,
+.button.primary:hover,
+.button.secondary,
+.new-task-button,
+.new-task-icon,
+.mobile-add-circle,
+.search-trigger,
+.ai-trigger,
+.avatar,
+.stat-strip,
+.stat-strip .stat-cell,
+.today-progress-card,
+.panel,
+.timegrid,
+.time-event,
+.time-event:hover,
+.time-event.has-conflict,
+.sidebar-ai-card {
+  box-shadow: none;
+}
+
+.button:active:not(:disabled) {
+  transform: none;
+}
+
+.button.primary,
+.button.primary:hover {
+  background-image: none;
+}
+
+.week-bar-fill,
+.today-progress-track > span,
+.project-card-track > span,
+.project-detail-track > span,
+.project-progress-track > span {
+  background-image: none;
+}
+
+.project-card-glow {
+  display: none;
+}
+
+/* -- Calendar shell --------------------------------------- */
+
+.calendar-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 5px;
+}
+
+.calendar-title-row h1 {
+  margin: 0;
+}
+
+.calendar-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text-tertiary);
+  transition: background 0.13s ease, color 0.13s ease, border-color 0.13s ease;
+}
+
+.calendar-step:hover {
+  border-color: var(--border);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.calendar-modes {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.calendar-modes button {
+  height: 28px;
+  min-width: 54px;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+  transition: background 0.13s ease, color 0.13s ease;
+}
+
+.calendar-modes button:hover {
+  color: var(--text-secondary);
+}
+
+.calendar-modes button.active {
+  background: var(--accent-soft);
+  color: var(--accent-bright);
+  font-weight: 600;
+}
+
+.calendar-swipe-area {
+  touch-action: pan-y;
+}
+
+/* -- Agenda list (mobile "列表") --------------------------- */
+
+.agenda-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.agenda-day {
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.agenda-day-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+}
+
+.agenda-day-head.today {
+  background: var(--accent-soft);
+}
+
+.agenda-day-label {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.agenda-day-head.today .agenda-day-label {
+  color: var(--accent-bright);
+}
+
+.agenda-day-weekday {
+  color: var(--text-quaternary);
+  font-size: 10px;
+}
+
+.agenda-day-count {
+  margin-left: auto;
+  color: var(--text-quaternary);
+  font-size: 10px;
+}
+
+.agenda-day-items {
+  display: flex;
+  flex-direction: column;
+}
+
+.agenda-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.agenda-row:first-child {
+  border-top: 0;
+}
+
+.agenda-row:hover {
+  background: var(--surface-hover);
+}
+
+.agenda-row.is-done {
+  opacity: 0.55;
+}
+
+.agenda-row-marker {
+  flex: none;
+  align-self: stretch;
+  min-height: 30px;
+  width: 3px;
+  margin-top: 1px;
+  border-radius: 2px;
+}
+
+.agenda-row-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.agenda-row-title {
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.agenda-row.is-done .agenda-row-title {
+  text-decoration: line-through;
+}
+
+.agenda-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-quaternary);
+  font-size: 10.5px;
+}
+
+.agenda-row-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.agenda-row-time.overdue {
+  color: var(--red);
+}
+
+.agenda-row-project {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.agenda-day-empty {
+  padding: 12px 14px;
+  color: var(--text-quaternary);
+  font-size: 11px;
+}
+
+/* -- Timegrid: one scroll surface for both axes ------------ */
+
+.timegrid {
+  overflow: hidden;
+}
+
+.timegrid-canvas {
+  --hour-height: 56px;
+  min-width: 640px;
+}
+
+.timegrid-single .timegrid-canvas {
+  min-width: 0;
+}
+
+.timegrid-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+}
+
+.timegrid-header {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  background: var(--surface);
+}
+
+.timegrid-columns {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    var(--grid-line) 0,
+    var(--grid-line) 1px,
+    transparent 1px,
+    transparent var(--hour-height)
+  );
+}
+
+.time-column {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--hour-height) / 2 - 1px),
+    var(--grid-line-soft) calc(var(--hour-height) / 2 - 1px),
+    var(--grid-line-soft) calc(var(--hour-height) / 2),
+    transparent calc(var(--hour-height) / 2),
+    transparent var(--hour-height)
+  );
+}
+
+.timegrid-day-head.today .timegrid-daynumber {
+  box-shadow: none;
+}
+
+/* Let the finger scroll first; long-press is handled in JS. */
+.time-event {
+  touch-action: pan-x pan-y;
+}
+
+.month-cell {
+  cursor: pointer;
+}
+
+/* -- Phone: remove app chrome and page titles -------------- */
+
+@media (max-width: 800px) {
+  :root {
+    --header-height: 0px;
+  }
+
+  .app-header {
+    display: none;
+  }
+
+  .page {
+    padding-top: 16px;
+  }
+
+  .dashboard-hero,
+  .today-header,
+  .page-header {
+    display: none;
+  }
+
+  .calendar-page {
+    max-width: none;
+    padding: 10px 12px calc(88px + env(safe-area-inset-bottom));
+  }
+
+  .calendar-toolbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: stretch;
+    gap: 0;
+    margin-bottom: 10px;
+  }
+
+  .calendar-title-block {
+    display: none;
+  }
+
+  .calendar-modes {
+    width: 100%;
+  }
+
+  .calendar-modes button {
+    flex: 1;
+    height: 34px;
+    min-width: 0;
+    font-size: 12px;
+  }
+
+  .calendar-footer {
+    display: none;
+  }
+
+  .calendar-page .agenda-list {
+    gap: 10px;
+  }
+
+  .timegrid-scroll {
+    height: calc(100dvh - 118px - env(safe-area-inset-bottom));
+    min-height: 320px;
+  }
+
+  /* The overflow belongs to .timegrid-scroll; the rows must not be
+     forced wider than it or horizontal swipes break inside the grid. */
+  .timegrid-header,
+  .timegrid-all-day,
+  .timegrid-scroll {
+    min-width: 0;
+  }
+
+  .timegrid-canvas {
+    min-width: 690px;
+  }
+
+  .timegrid-single .timegrid-canvas {
+    min-width: 0;
+  }
+
+  /* Compact month overview: dots instead of truncated titles. */
+  .month-view {
+    overflow: visible;
+  }
+
+  .month-weekdays,
+  .month-grid {
+    min-width: 0;
+  }
+
+  .month-cell {
+    min-height: 56px;
+    padding: 4px 3px;
+  }
+
+  .month-cell-top {
+    min-height: 20px;
+    justify-content: center;
+  }
+
+  .month-day-number {
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
+  }
+
+  .month-cell-tasks {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 3px;
+    margin-top: 2px;
+  }
+
+  .month-task {
+    width: auto;
+    padding: 0;
+    border-radius: 50%;
+  }
+
+  .month-task-dot {
+    width: 5px;
+    height: 5px;
+  }
+
+  .month-task-time,
+  .month-task-title {
+    display: none;
+  }
+
+  .month-more {
+    align-self: center;
+    padding: 0;
+    font-size: 7px;
+  }
+}
+
+/* The phone drawer keeps only navigation; creation lives in the
+   bottom bar. Tablets keep the sidebar entry point. */
+@media (max-width: 800px) {
+  .sidebar .new-task-button {
+    display: none;
+  }
+}
+
+/* Keep all-day items visible while the body scrolls; the header is
+   sticky above this row. */
+.timegrid-all-day {
+  position: sticky;
+  top: 62px;
+  z-index: 7;
+  background: var(--surface-raised);
+}
+
+@media (max-width: 800px) {
+  .timegrid-all-day {
+    top: 54px;
+  }
+}
+
+/* Phone timeline: fill the space above the tab bar, brighten the
+   single-day header, and keep the conflict badge off the title. */
+@media (max-width: 800px) {
+  .timegrid-all-day {
+    top: 55px;
+  }
+
+  .timegrid-single .timegrid-day-head {
+    height: 56px;
+    gap: 0;
+  }
+
+  .timegrid-single .timegrid-weekday {
+    font-size: 10.5px;
+    letter-spacing: 0.02em;
+  }
+
+  .timegrid-single .timegrid-daynumber {
+    font-size: 19px;
+  }
+
+  .timegrid-single .timegrid-month {
+    font-size: 9px;
+  }
+}
+
+
+/* Conflict marker sits on the bottom edge so it never covers the
+   title in narrow lanes. */
+.time-event .event-conflict {
+  top: auto;
+  right: 5px;
+  bottom: 4px;
+}
+
+/* Month overview on phones: dots only, with a tiny overflow count in
+   the corner so it never wraps into the next row. */
+@media (max-width: 800px) {
+  .month-more {
+    position: absolute;
+    right: 3px;
+    bottom: 2px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-quaternary);
+    font-size: 7px;
+    line-height: 1;
+    opacity: 0.8;
+  }
+
+  .month-more-suffix {
+    display: none;
+  }
+}

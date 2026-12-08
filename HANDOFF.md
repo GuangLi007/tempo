@@ -554,6 +554,10 @@ npx cap sync android
 - 新建任务 QuickAdd 在 ≤800px 时全屏，输入框在顶部，顶部有“创建”按钮；避免键盘遮挡。
 - 坚果云密码和 AI API Key 使用 `type="text"` + CSS `-webkit-text-security: disc`，目的是绕过 Android 安全键盘、允许粘贴；不是 `type=password`。
 - Windows 界面缩放不作用于 Android；Android 没有字号设置。
+- 手机隐藏 `.app-header`（顶栏）与各页大标题；新建任务只保留底部中间按钮，桌面只保留侧栏左上角入口。
+- 手机日历三种模式：列表（`AgendaList`）/ 时间轴（单日 `TimeGrid`）/ 总览（`MonthView`）；桌面为周 / 月。
+- 时间轴手势：双指缩放小时高度（36–96px，默认 56）；单日时间轴左右滑动切换日期；长按 300ms 后才进入拖动，提前移动 >10px 取消拖动并把手势还给滚动。
+- `TimeGrid` 用单一滚动容器 `.timegrid-scroll` 同时负责横向与纵向滚动，表头与「全天」行在其中 sticky。
 
 ---
 

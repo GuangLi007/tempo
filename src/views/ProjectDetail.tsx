@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Circle,
   Pencil,
-  Plus,
 } from 'lucide-react'
 import { usePlanner } from '../context/PlannerContext'
 import type { Filters } from '../types'
@@ -18,7 +17,7 @@ import { ProjectDialog } from '../components/ProjectDialog'
 export function ProjectDetail() {
   const { projectId } = useParams()
   const navigate = useNavigate()
-  const { projects, tasks, projectMap, openTask, openQuickAdd } = usePlanner()
+  const { projects, tasks, projectMap, openTask } = usePlanner()
   const [filters, setFilters] = useState<Filters>({ status: 'all', priority: 'all' })
   const [dateFilter, setDateFilter] = useState<DateFilter>('all')
   const [editing, setEditing] = useState(false)
@@ -103,14 +102,6 @@ export function ProjectDetail() {
             </div>
             <p>{project.description || '还没有项目描述。'}</p>
           </div>
-          <button
-            type="button"
-            className="button primary small"
-            onClick={() => openQuickAdd({ projectId: project.id })}
-          >
-            <Plus size={14} />
-            添加任务
-          </button>
         </div>
 
         <div className="project-detail-stats">
@@ -166,16 +157,6 @@ export function ProjectDetail() {
               ? '调整筛选条件，或者添加一项新的任务。'
               : '从一件具体的小事开始，让项目真正动起来。'
           }
-          action={
-            <button
-              type="button"
-              className="button secondary small"
-              onClick={() => openQuickAdd({ projectId: project.id })}
-            >
-              <Plus size={14} />
-              添加任务
-            </button>
-          }
         />
       ) : (
         <div className="task-list bordered-list">
@@ -191,16 +172,6 @@ export function ProjectDetail() {
           ))}
         </div>
       )}
-
-      <button
-        type="button"
-        className="add-task-inline"
-        onClick={() => openQuickAdd({ projectId: project.id })}
-      >
-        <Plus size={15} />
-        添加任务到此项目
-        <kbd>N</kbd>
-      </button>
 
       <ProjectDialog
         open={editing}

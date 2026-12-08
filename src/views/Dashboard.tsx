@@ -7,7 +7,6 @@ import {
   ChevronRight,
   CircleCheck,
   Clock3,
-  Plus,
   Sparkles,
   Sun,
   Target,
@@ -19,6 +18,7 @@ import {
   formatTime,
   formatTimeRange,
   greeting,
+  isFullDayTask,
   isOverdue,
   isTaskOnDay,
   relativeDay,
@@ -35,7 +35,7 @@ function taskSortValue(task: { start_at: string | null; due_at: string | null })
 }
 
 export function Dashboard() {
-  const { tasks, projects, projectMap, displayName, openTask, openQuickAdd } = usePlanner()
+  const { tasks, projects, projectMap, displayName, openTask } = usePlanner()
   const now = new Date()
   const todayTasks = tasks
     .filter((task) => isTaskOnDay(task, now))
@@ -147,14 +147,6 @@ export function Dashboard() {
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            className="button primary dashboard-add"
-            onClick={() => openQuickAdd({ date: new Date().toISOString().slice(0, 10) })}
-          >
-            <Plus size={15} strokeWidth={2.4} />
-            添加任务
-          </button>
         </div>
       </section>
 
@@ -224,16 +216,6 @@ export function Dashboard() {
                 icon={<Sparkles size={20} />}
                 title="今天还没有安排"
                 description="给今天留一点空间，或添加一件真正重要的小事。"
-                action={
-                  <button
-                    type="button"
-                    className="button secondary small"
-                    onClick={() => openQuickAdd({ date: new Date().toISOString().slice(0, 10) })}
-                  >
-                    <Plus size={14} />
-                    添加任务
-                  </button>
-                }
               />
             ) : (
               <div className="today-schedule">
@@ -254,7 +236,9 @@ export function Dashboard() {
                       }}
                     >
                       <div className="schedule-time">
-                        {start ? (
+                        {isFullDayTask(task) ? (
+                          <span className="schedule-anytime">全天</span>
+                        ) : start ? (
                           <>
                             <span>{formatTime(start)}</span>
                             {task.end_at && (
@@ -292,15 +276,6 @@ export function Dashboard() {
                 })}
               </div>
             )}
-
-            <button
-              type="button"
-              className="quick-add-row"
-              onClick={() => openQuickAdd({ date: new Date().toISOString().slice(0, 10) })}
-            >
-              <Plus size={14} />
-              为今天添加任务
-            </button>
           </section>
 
           <section className="panel weekly-panel">
@@ -458,10 +433,6 @@ export function Dashboard() {
                 ))}
               </div>
             )}
-            <Link to="/projects" className="project-add-row">
-              <Plus size={13} />
-              新建项目
-            </Link>
           </section>
 
           <div className="dashboard-day-note">

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { CalendarDays, Check, Plus, Sun } from 'lucide-react'
+import { CalendarDays, Check, Sun } from 'lucide-react'
 import { usePlanner } from '../context/PlannerContext'
 import type { Filters, Task } from '../types'
 import { applyFilters, countByStatus } from '../lib/taskFilters'
@@ -27,7 +27,7 @@ function bucketFor(task: Task): Bucket {
 const BUCKETS: Bucket[] = ['上午', '下午', '晚上', '其他']
 
 export function Today() {
-  const { tasks, projectMap, openTask, openQuickAdd } = usePlanner()
+  const { tasks, projectMap, openTask } = usePlanner()
   const now = new Date()
   const [filters, setFilters] = useState<Filters>({ status: 'all', priority: 'all' })
   const [dateFilter, setDateFilter] = useState<DateFilter>('today')
@@ -113,16 +113,6 @@ export function Today() {
               ? '试试切换上方筛选条件，或添加一项新的任务。'
               : '给今天留一点空间。添加一件真正重要的小事，然后开始。'
           }
-          action={
-            <button
-              type="button"
-              className="button primary small"
-              onClick={() => openQuickAdd({ date: new Date().toISOString().slice(0, 10) })}
-            >
-              <Plus size={14} />
-              添加今天的任务
-            </button>
-          }
         />
       ) : (
         <div className="task-groups">
@@ -151,16 +141,6 @@ export function Today() {
           ))}
         </div>
       )}
-
-      <button
-        type="button"
-        className="add-task-inline"
-        onClick={() => openQuickAdd({ date: new Date().toISOString().slice(0, 10) })}
-      >
-        <Plus size={15} />
-        添加任务
-        <kbd>N</kbd>
-      </button>
     </div>
   )
 }

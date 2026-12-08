@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { addDays, format, startOfDay } from 'date-fns'
 import { zhCN } from 'date-fns/locale'
-import { CalendarClock, Plus } from 'lucide-react'
+import { CalendarClock } from 'lucide-react'
 import { usePlanner } from '../context/PlannerContext'
 import type { Filters, Task } from '../types'
 import { applyFilters, countByStatus } from '../lib/taskFilters'
@@ -12,7 +12,7 @@ import { EmptyState } from '../components/EmptyState'
 import { PageHeader } from '../components/PageHeader'
 
 export function Upcoming() {
-  const { tasks, projectMap, openTask, openQuickAdd } = usePlanner()
+  const { tasks, projectMap, openTask } = usePlanner()
   const [filters, setFilters] = useState<Filters>({ status: 'all', priority: 'all' })
   const [dateFilter, setDateFilter] = useState<DateFilter>('all')
   const now = new Date()
@@ -83,16 +83,6 @@ export function Upcoming() {
           icon={<CalendarClock size={21} />}
           title="接下来没有安排"
           description="未来两周还很空。提前安排一件想做的事，会让时间更有方向。"
-          action={
-            <button
-              type="button"
-              className="button secondary small"
-              onClick={() => openQuickAdd()}
-            >
-              <Plus size={14} />
-              添加任务
-            </button>
-          }
         />
       ) : (
         <div className="upcoming-groups">
@@ -125,12 +115,6 @@ export function Upcoming() {
           })}
         </div>
       )}
-
-      <button type="button" className="add-task-inline" onClick={() => openQuickAdd()}>
-        <Plus size={15} />
-        添加任务
-        <kbd>N</kbd>
-      </button>
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Inbox as InboxIcon, Plus } from 'lucide-react'
+import { Inbox as InboxIcon } from 'lucide-react'
 import { usePlanner } from '../context/PlannerContext'
 import type { Filters, Priority } from '../types'
 import { applyFilters, countByStatus } from '../lib/taskFilters'
@@ -11,7 +11,7 @@ import { PageHeader } from '../components/PageHeader'
 const PRIORITY_ORDER: Record<Priority, number> = { high: 0, medium: 1, low: 2 }
 
 export function Inbox() {
-  const { tasks, openTask, openQuickAdd } = usePlanner()
+  const { tasks, openTask } = usePlanner()
   const [filters, setFilters] = useState<Filters>({ status: 'all', priority: 'all' })
   const [dateFilter, setDateFilter] = useState<DateFilter>('all')
 
@@ -62,16 +62,6 @@ export function Inbox() {
               ? '换个筛选条件看看，或者记录一件新的事。'
               : '所有任务都已经归入项目。随手记下的新任务会先出现在这里。'
           }
-          action={
-            <button
-              type="button"
-              className="button secondary small"
-              onClick={() => openQuickAdd()}
-            >
-              <Plus size={14} />
-              添加任务
-            </button>
-          }
         />
       ) : (
         <div className="task-list bordered-list">
@@ -86,12 +76,6 @@ export function Inbox() {
           ))}
         </div>
       )}
-
-      <button type="button" className="add-task-inline" onClick={() => openQuickAdd()}>
-        <Plus size={15} />
-        捕捉一个想法
-        <kbd>N</kbd>
-      </button>
     </div>
   )
 }

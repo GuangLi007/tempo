@@ -241,7 +241,7 @@ src/
   context/           认证、规划器状态、同步状态
   data/              Dexie 数据库、任务/项目写操作、AI 操作执行
   lib/               日期、WebDAV、AI、跨平台 HTTP 桥、Supabase、导出导入
-  calendar/          时间轴、月视图、日议程、冲突与布局计算
+  calendar/          时间轴、月视图、手机列表、冲突与布局计算
   views/             Dashboard、Today、Inbox、Upcoming、Calendar、Projects、Completed、Settings、Auth
 android/             Capacitor Android 工程（签名、图标、Splash）
 desktop/             Electron 主进程、preload 与网络 IPC
@@ -272,6 +272,8 @@ public/              PWA 图标
 - 深色为默认主题，主色为低饱和薰衣草紫；浅色主题使用暖灰背景。
 - 字号、圆角、边框与间距集中在 `src/styles/global.css` 的 CSS 变量中。
 - 日历的高度计算基于 15 分钟吸附与 56px/小时；任务拖动、跨日移动、时长调整与冲突高亮都有完整状态反馈。
+- 手机日历有「列表 / 时间轴 / 总览」三种模式，时间轴支持双指缩放时间密度（36–96px/小时）和左右滑动切换日期；桌面与平板为「周 / 月」两种模式。
+- 触摸拖动需要先长按 300ms，提前移动超过 10px 会让位给页面滚动；鼠标拖动 4px 即触发。
 - 当前不包含多人协作、甘特图、任务依赖、番茄钟和第三方日历双向同步。
 
 ## 可用脚本
