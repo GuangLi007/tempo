@@ -3,18 +3,15 @@
 最后更新：2026-12-08  
 详细背景与实现说明见 `HANDOFF-UI.md`；项目架构与发布见 `HANDOFF.md`。
 
-> 这一轮（手机三模式日历、扁平化、入口收敛）代码已完成并通过 `npx tsc -b`，**尚未提交/推送，也未在 Android 实机与 Windows 原生包上验证**。
+> 这一轮（手机三模式日历、扁平化、入口收敛）代码已完成，`npx tsc -b` 与 `npm run build` 均通过，已提交并推送 `main`（`46799fd` + `00f5582`）。**尚未在 Android 实机与 Windows 原生包上验证**；`HANDOFF-UI.md` 里的截图验证只覆盖了浏览器尺寸模拟。
 
 ---
 
 ## 必须做（P0）
 
-- [ ] `npm run build` 通过（`tsc -b && vite build`）。
-- [ ] 删除临时预览页 `public/__device-preview.html`，确认没有把截图或脚本带进仓库。
-- [ ] 提交本轮改动并推送 `main`：
-  - `feat(calendar): mobile list/timeline/overview and pinch zoom`
-  - `refactor(ui): flatten surfaces and collapse creation entries`
-  - `docs: update UI handoff and todo`
+- [x] `npm run build` 通过（`tsc -b && vite build`）。
+- [x] 删除临时预览页 `public/__device-preview.html`，确认没有把截图或脚本带进仓库。
+- [x] 提交本轮改动并推送 `main`。
 - [ ] Android 实机回归（USB）：
   - `npm run build:native` → `adb install -r`（或 `npm run android:apk`）
   - 双指缩放小时高度（36–96，默认 56）并确认不跳位
