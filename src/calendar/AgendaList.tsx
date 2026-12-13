@@ -2,28 +2,41 @@ import { addDays, format, isSameDay, startOfDay } from 'date-fns'
 import { zhCN } from 'date-fns/locale'
 import { CalendarDays } from 'lucide-react'
 import type { Project, Task } from '../types'
-import { formatTime, isFullDayTask, isOverdue, isTaskOnDay, toDate } from '../lib/dates'
+import { formatTime, isFullDayTask, isOverdue, toDate } from '../lib/dates'
 import { TaskCheckbox } from '../components/TaskCheckbox'
 
-function sortTasks(tasks: Task[]): Task[] {
+function sortTasks(tasks: Task[], day: Date): Task[] {
   return tasks.slice().sort((a, b) => {
     if (a.status === 'done' && b.status !== 'done') return 1
     if (a.status !== 'done' && b.status === 'done') return -1
-    return (a.start_at ?? a.due_at ?? '9999').localeCompare(
+    const aDueToday = !!toDate(a.due_at) && isSameDay(toDate(a.due_at)!, day)
+    const bDueToday = !!toDate(b.due_at) && isSameDay(toDate(b.due_at)!, day)
+    return Number(bDueToday) - Number(aDueToday) || (a.start_at ?? a.due_at ?? '9999').localeCompare(
       b.start_at ?? b.due_at ?? '9999',
     )
   })
 }
 
-function timeLabel(task: Task): string {
-  if (isFullDayTask(task)) return '全天'
+function timeLabel(task: Task, day: Date): string {
   const start = toDate(task.start_at)
+  const due = toDate(task.due_at)
+  const hasPlanToday = !!start && isSameDay(start, day)
+  const hasDeadlineToday = !!due && isSameDay(due, day)
+  const plan = hasPlanToday
+    ? isFullDayTask(task)
+      ? '全天'
+      : task.end_at
+        ? `${formatTime(start!)}–${formatTime(task.end_at)}`
+        : formatTime(start!)
+    : ''
+  const deadline = hasDeadlineToday ? `截止 ${formatTime(due!)}` : ''
+  if (hasPlanToday && hasDeadlineToday) return `${plan} · ${deadline}`
+  if (hasDeadlineToday) return deadline
+  if (plan) return plan
   if (start) {
     const end = toDate(task.end_at)
     return end ? `${formatTime(start)} – ${formatTime(end)}` : formatTime(start)
   }
-  const due = toDate(task.due_at)
-  if (due) return `截止 ${formatTime(due)}`
   return '未安排'
 }
 
@@ -45,7 +58,14 @@ export function AgendaList({
   const today = startOfDay(new Date())
   const first = startOfDay(start)
   const groups = Array.from({ length: dayCount }, (_, index) => addDays(first, index))
-    .map((day) => ({ day, items: sortTasks(tasks.filter((task) => isTaskOnDay(task, day))) }))
+    .map((day) => ({
+      day,
+      items: sortTasks(tasks.filter((task) => {
+        const startsToday = !!toDate(task.start_at) && isSameDay(toDate(task.start_at)!, day)
+        const dueToday = !!toDate(task.due_at) && isSameDay(toDate(task.due_at)!, day)
+        return startsToday || dueToday
+      }), day),
+    }))
     .filter(({ day, items }) => items.length > 0 || isSameDay(day, today))
 
   return (
@@ -80,7 +100,9 @@ export function AgendaList({
               ) : (
                 items.map((task) => {
                   const project = task.project_id ? projectMap.get(task.project_id) : null
-                  const overdue = task.status !== 'done' && isOverdue(task)
+                  const dueDate = toDate(task.due_at)
+                  const deadlineDay = !!dueDate && isSameDay(dueDate, day)
+                  const overdue = !!dueDate && task.status !== 'done' && isOverdue(task)
                   return (
                     <div
                       key={task.id}
@@ -100,9 +122,9 @@ export function AgendaList({
                       <div className="agenda-row-body">
                         <span className="agenda-row-title">{task.title}</span>
                         <div className="agenda-row-meta">
-                          <span className={`agenda-row-time${overdue ? ' overdue' : ''}`}>
-                            {overdue && <CalendarDays size={10} />}
-                            {timeLabel(task)}
+                          <span className={`agenda-row-time${overdue ? ' overdue' : ''}${deadlineDay ? ' has-deadline' : ''}`}>
+                            {deadlineDay && <CalendarDays size={11} />}
+                            {overdue ? '逾期 · ' : ''}{timeLabel(task, day)}
                           </span>
                           {project && (
                             <span className="agenda-row-project">

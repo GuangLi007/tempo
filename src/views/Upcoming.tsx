@@ -41,12 +41,16 @@ export function Upcoming() {
   const groups = useMemo(() => {
     const map = new Map<string, Task[]>()
     for (const task of filtered) {
-      const anchor = toDate(task.start_at) ?? toDate(task.due_at)
+      const anchor = toDate(task.due_at) ?? toDate(task.start_at)
       if (!anchor) continue
-      const key = format(anchor, 'yyyy-MM-dd')
-      const list = map.get(key) ?? []
-      list.push(task)
-      map.set(key, list)
+      const keys = new Set<string>()
+      if (task.due_at) keys.add(format(new Date(task.due_at), 'yyyy-MM-dd'))
+      if (task.start_at) keys.add(format(new Date(task.start_at), 'yyyy-MM-dd'))
+      for (const key of keys) {
+        const list = map.get(key) ?? []
+        list.push(task)
+        map.set(key, list)
+      }
     }
     return Array.from(map.entries())
       .sort(([a], [b]) => a.localeCompare(b))

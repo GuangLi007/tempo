@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   AlertCircle,
@@ -36,16 +37,42 @@ function taskSortValue(task: { start_at: string | null; due_at: string | null })
 
 export function Dashboard() {
   const { tasks, projects, projectMap, displayName, openTask } = usePlanner()
-  const now = new Date()
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const refresh = () => setNow(new Date())
+    const timer = window.setInterval(refresh, 15_000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [])
   const todayTasks = tasks
     .filter((task) => isTaskOnDay(task, now))
     .slice()
-    .sort((a, b) => taskSortValue(a).localeCompare(taskSortValue(b)))
+    .sort((a, b) => {
+      const aDueToday = !!toDate(a.due_at) && isSameDay(toDate(a.due_at)!, now)
+      const bDueToday = !!toDate(b.due_at) && isSameDay(toDate(b.due_at)!, now)
+      return Number(bDueToday) - Number(aDueToday) || taskSortValue(a).localeCompare(taskSortValue(b))
+    })
   const openToday = todayTasks.filter((task) => task.status !== 'done')
   const doneToday = todayTasks.filter((task) => task.status === 'done')
-  const overdue = tasks.filter(
-    (task) => task.status !== 'done' && isOverdue(task, now),
-  )
+  // An explicit deadline takes precedence. A timed plan without one is late after its end.
+  const overdue = tasks.filter((task) => {
+    if (task.status === 'done') return false
+    if (task.due_at) return isOverdue(task, now)
+    const end = toDate(task.end_at)
+    return Boolean(end && end < now)
+  })
+  const overdueIds = new Set(overdue.map((task) => task.id))
+  // Overlapping unfinished plans can all be active at the same time.
+  const activeIds = new Set(openToday.filter((task) => {
+    const start = toDate(task.start_at)
+    const end = toDate(task.end_at)
+    return start && end && start <= now && now < end && !isFullDayTask(task)
+  }).map((task) => task.id))
+  const scheduleTasks = [...todayTasks]
+  const overdueToday = openToday.filter((task) => overdueIds.has(task.id)).length
   const completionRate = todayTasks.length
     ? Math.round((doneToday.length / todayTasks.length) * 100)
     : 0
@@ -74,10 +101,6 @@ export function Dashboard() {
     .sort((a, b) => taskSortValue(a).localeCompare(taskSortValue(b)))
     .slice(0, 4)
 
-  const nextTask = openToday.find((task) => {
-    const start = toDate(task.start_at)
-    return start && start >= now
-  })
   const projectStats = projects
     .map((project) => {
       const projectTasks = tasks.filter((task) => task.project_id === project.id)
@@ -106,34 +129,8 @@ export function Dashboard() {
           </div>
           <h1 className="dashboard-greeting">
             {greetingText}
-            {name ? `，${name}` : ''}
-            <span className="greeting-period">。</span>
+            {name ? ` ${name}` : ''}
           </h1>
-          <p className="dashboard-subline">
-            {openToday.length > 0 ? (
-              <>
-                今天还有 <strong>{openToday.length}</strong> 项安排
-                {nextTask ? (
-                  <>
-                    ，下一项是
-                    <button
-                      type="button"
-                      className="inline-task-link"
-                      onClick={() => openTask(nextTask.id)}
-                    >
-                      {nextTask.title}
-                    </button>
-                  </>
-                ) : (
-                  '，按自己的节奏来。'
-                )}
-              </>
-            ) : todayTasks.length > 0 ? (
-              '今天的安排都完成了。留一点时间给自己。'
-            ) : (
-              '今天还是一张白纸。从一件小事开始。'
-            )}
-          </p>
         </div>
         <div className="dashboard-hero-aside">
           <div className="today-progress" aria-label={`今日完成率 ${completionRate}%`}>
@@ -205,13 +202,23 @@ export function Dashboard() {
                 <h2>今日计划</h2>
                 <p>{openToday.length ? `${openToday.length} 项待完成` : '全部完成'}</p>
               </div>
+              <div className="schedule-panel-stats" aria-label="今日概览">
+                <span
+                  className="schedule-ring"
+                  style={{
+                    '--ring-done': `${todayTasks.length ? (doneToday.length / todayTasks.length) * 100 : 0}%`,
+                    '--ring-open': `${todayTasks.length ? ((openToday.length - overdueToday) / todayTasks.length) * 100 : 0}%`,
+                  } as React.CSSProperties}
+                  aria-label={`今日安排 ${todayTasks.length}，完成 ${doneToday.length}，逾期 ${overdue.length}`}
+                />
+              </div>
               <Link to="/today" className="panel-link">
                 查看全部
                 <ArrowRight size={13} />
               </Link>
             </div>
 
-            {todayTasks.length === 0 ? (
+            {scheduleTasks.length === 0 ? (
               <EmptyState
                 icon={<Sparkles size={20} />}
                 title="今天还没有安排"
@@ -219,23 +226,30 @@ export function Dashboard() {
               />
             ) : (
               <div className="today-schedule">
-                {todayTasks.map((task) => {
+                {scheduleTasks.map((task) => {
                   const project = task.project_id ? projectMap.get(task.project_id) : null
                   const start = toDate(task.start_at)
                   const due = toDate(task.due_at)
-                  const isNext = nextTask?.id === task.id
+                  const isActive = activeIds.has(task.id)
+                  const isLate = overdueIds.has(task.id)
                   return (
                     <div
                       key={task.id}
-                      className={`schedule-row${task.status === 'done' ? ' is-done' : ''}${isNext ? ' is-next' : ''}`}
+                      className={`schedule-row${task.status === 'done' ? ' is-done' : ''}${isActive ? ' is-current' : ''}`}
+                    >
+                      <div
+                      className="schedule-details"
                       role="button"
                       tabIndex={0}
                       onClick={() => openTask(task.id)}
                       onKeyDown={(event) => {
-                        if (event.key === 'Enter') openTask(task.id)
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault()
+                          openTask(task.id)
+                        }
                       }}
                     >
-                      <div className="schedule-time">
+                      <div className={`schedule-time${task.status !== 'done' && due && isSameDay(due, now) ? ' schedule-time-deadline' : ''}`}>
                         {isFullDayTask(task) ? (
                           <span className="schedule-anytime">全天</span>
                         ) : start ? (
@@ -250,7 +264,7 @@ export function Dashboard() {
                         ) : due ? (
                           <span className="schedule-due">
                             <CalendarDays size={11} />
-                            截止
+                            截止 {formatTime(due)}
                           </span>
                         ) : (
                           <span className="schedule-anytime">随时</span>
@@ -267,8 +281,11 @@ export function Dashboard() {
                           {task.status === 'in_progress' && (
                             <span className="schedule-status">进行中</span>
                           )}
-                          {isNext && <span className="next-tag">下一项</span>}
+                          {isActive && <span className="next-tag">当前安排</span>}
+                          {task.status !== 'done' && due && isSameDay(due, now) && <span className={`schedule-deadline-badge${isLate ? ' overdue' : ''}`}>{isLate ? '已逾期' : `今天截止 · ${formatTime(due)}`}</span>}
+                          {isLate && due && !isSameDay(due, now) && <span className="schedule-overdue">逾期 · {formatTime(due)}</span>}
                         </div>
+                      </div>
                       </div>
                       <TaskCheckbox taskId={task.id} status={task.status} size="sm" />
                     </div>
@@ -304,7 +321,7 @@ export function Dashboard() {
                     <div className="week-bar-track">
                       <div
                         className="week-bar-fill"
-                        style={{ height: total ? `${Math.max(percent, 8)}%` : 0 }}
+                          style={{ height: `${percent}%` }}
                       />
                     </div>
                     <span className="week-bar-day">{weekdayShort(day)}</span>

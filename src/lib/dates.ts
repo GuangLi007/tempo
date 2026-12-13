@@ -112,6 +112,13 @@ export function relativeDay(value: string | null | undefined): string {
   return format(date, 'M 月 d 日', { locale: zhCN })
 }
 
+// Date-only deadlines use the end of the selected local calendar day.
+export function deadlineFromDate(value: string): string {
+  const date = fromDateKey(value)
+  date.setHours(23, 59, 59, 999)
+  return date.toISOString()
+}
+
 export function isOverdue(task: Task, now = new Date()): boolean {
   if (task.status === 'done') return false
   const due = toDate(task.due_at)

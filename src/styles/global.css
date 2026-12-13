@@ -1386,6 +1386,15 @@ select:focus-visible {
   color: var(--red);
 }
 
+.task-row-deadline {
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--red) 25%, transparent);
+  border-radius: 5px;
+  background: var(--red-soft);
+  color: var(--red);
+  font-weight: 650;
+}
+
 .meta-item.muted {
   color: var(--text-quaternary);
 }
@@ -1777,6 +1786,52 @@ select:focus-visible {
   flex-wrap: wrap;
   padding-top: 10px;
   border-top: 1px solid var(--border-subtle);
+}
+
+.quick-add-modes,
+.quick-add-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quick-add-modes .button {
+  flex: 1;
+}
+
+.quick-add-ai {
+  width: 100%;
+  margin-top: 16px;
+}
+
+.quick-add-times {
+  flex-basis: 100%;
+}
+
+.quick-add-times label {
+  display: grid;
+  flex: 1 1 160px;
+  gap: 4px;
+}
+
+.quick-add-times input {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.quick-add [hidden] {
+  display: none;
+}
+
+@media (max-width: 800px), (pointer: coarse) {
+  .quick-add-escape-hint,
+  .quick-add .quick-add-hint {
+    display: none;
+  }
 }
 
 .quick-add-field {
@@ -2971,9 +3026,23 @@ a.stat-cell:hover {
   background: var(--surface-hover);
 }
 
-.schedule-row.is-next {
-  background: linear-gradient(90deg, var(--accent-soft), transparent 72%);
-  box-shadow: inset 2px 0 0 var(--accent-line);
+.schedule-row.is-current {
+  background: var(--accent-soft);
+}
+
+.schedule-details {
+  display: flex;
+  align-items: flex-start;
+  flex: 1;
+  align-self: stretch;
+  gap: 11px;
+  min-width: 0;
+}
+
+.schedule-overdue {
+  color: var(--red);
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .schedule-row.is-done {
@@ -3003,6 +3072,30 @@ a.stat-cell:hover {
   align-items: center;
   gap: 3px;
   color: var(--red);
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.schedule-time-deadline {
+  width: 72px;
+}
+
+.schedule-deadline-badge {
+  padding: 2px 6px;
+  border: 1px solid color-mix(in srgb, var(--red) 30%, transparent);
+  border-radius: 5px;
+  background: var(--red-soft);
+  color: var(--red);
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.schedule-deadline-badge.overdue {
+  border-color: transparent;
+  background: var(--red);
+  color: white;
 }
 
 .schedule-anytime {
@@ -3066,9 +3159,34 @@ a.stat-cell:hover {
   font-weight: 600;
 }
 
-.schedule-row .task-checkbox {
+.schedule-row .task-checkbox.sm {
+  /* Keep the circle compact while reserving an independent touch target. */
+  position: relative;
   flex: none;
-  margin-top: 2px;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.schedule-row .task-checkbox::before {
+  position: absolute;
+  width: 17px;
+  height: 17px;
+  border: 1.5px solid var(--text-quaternary);
+  border-radius: 50%;
+  content: '';
+}
+
+.schedule-row .task-checkbox.status-done::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.schedule-row .task-checkbox > * {
+  position: relative;
 }
 
 .schedule-more {
@@ -3164,7 +3282,7 @@ a.stat-cell:hover {
   bottom: 0;
   left: 0;
   border-radius: 4px 4px 3px 3px;
-  background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 60%, var(--surface)));
+  background: var(--accent);
   opacity: 0.6;
   transition: height 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -4686,6 +4804,43 @@ a.stat-cell:hover {
   text-decoration: line-through;
 }
 
+.deadline-all-day {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 5px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--red) 38%, transparent);
+  border-radius: 5px;
+  background: var(--red-soft);
+  color: var(--red);
+  font-size: 9px;
+  text-align: left;
+}
+
+.deadline-all-day strong,
+.deadline-all-day span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deadline-all-day strong {
+  flex: none;
+  font-weight: 750;
+}
+
+.deadline-all-day span {
+  color: var(--text-secondary);
+}
+
+.deadline-all-day.done {
+  opacity: .55;
+  text-decoration: line-through;
+}
+
 .all-day-dot {
   width: 3px;
   height: 3px;
@@ -4830,6 +4985,56 @@ a.stat-cell:hover {
 
 .time-event.status-done .time-event-title {
   text-decoration: line-through;
+}
+
+.deadline-line {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  height: 26px;
+  padding: 0;
+  color: var(--deadline-color);
+  text-align: left;
+  transform: translateY(-1px);
+}
+
+.deadline-line-rule {
+  flex: 1;
+  height: 2px;
+  margin-top: 0;
+  border-top: 2px dashed var(--deadline-color);
+  filter: drop-shadow(0 0 2px var(--surface));
+}
+
+.deadline-line-label {
+  position: absolute;
+  top: 1px;
+  left: 5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: calc(100% - 10px);
+  padding: 2px 5px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--deadline-color) 35%, transparent);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--deadline-color);
+  font-size: 9px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deadline-line-label svg {
+  flex: none;
+}
+
+.deadline-line.done {
+  opacity: .45;
 }
 
 .time-event.has-conflict {
@@ -5127,6 +5332,23 @@ a.stat-cell:hover {
 
 .month-task.done .month-task-title {
   text-decoration: line-through;
+}
+
+.month-task.is-deadline {
+  border: 1px solid color-mix(in srgb, var(--red) 32%, transparent);
+  background: var(--red-soft);
+  color: var(--red);
+  font-weight: 700;
+}
+
+.month-task-deadline-icon {
+  flex: none;
+  color: var(--red);
+}
+
+.month-task.is-deadline .month-task-time {
+  color: var(--red);
+  font-weight: 750;
 }
 
 .month-more {
@@ -6772,18 +6994,6 @@ a.stat-cell:hover {
     -webkit-overflow-scrolling: touch;
   }
 
-  .timegrid-header,
-  .timegrid-all-day,
-  .timegrid-scroll {
-    min-width: 690px;
-  }
-
-  .timegrid-single .timegrid-header,
-  .timegrid-single .timegrid-all-day,
-  .timegrid-single .timegrid-scroll {
-    min-width: 0;
-  }
-
   .timegrid-scroll {
     height: calc(100dvh - 350px);
     min-height: 400px;
@@ -7101,6 +7311,7 @@ a.stat-cell:hover {
     border-radius: 12px;
   }
 }
+
 
 @media (max-width: 480px) {
   .page {
@@ -8898,6 +9109,15 @@ a.stat-cell:hover {
   color: var(--red);
 }
 
+.agenda-row-time.has-deadline {
+  padding: 2px 6px;
+  border: 1px solid color-mix(in srgb, var(--red) 25%, transparent);
+  border-radius: 5px;
+  background: var(--red-soft);
+  color: var(--red);
+  font-weight: 700;
+}
+
 .agenda-row-project {
   display: inline-flex;
   align-items: center;
@@ -8918,6 +9138,8 @@ a.stat-cell:hover {
 
 .timegrid-canvas {
   --hour-height: 56px;
+  --time-gutter: 57px;
+  width: 100%;
   min-width: 640px;
 }
 
@@ -8930,6 +9152,26 @@ a.stat-cell:hover {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-x pan-y;
+}
+
+/* The same canvas and gutter determine column boundaries in all three rows. */
+.timegrid-header,
+.timegrid-all-day,
+.timegrid-body {
+  display: grid;
+  grid-template-columns: var(--time-gutter) minmax(0, 1fr);
+}
+
+.timegrid-gutter-header,
+.timegrid-gutter-label,
+.timegrid-gutter {
+  width: auto;
+}
+
+.timegrid-day-heads,
+.timegrid-all-day-columns,
+.timegrid-columns {
+  grid-template-columns: repeat(var(--timeline-day-count), minmax(0, 1fr));
 }
 
 .timegrid-header {
@@ -8974,6 +9216,13 @@ a.stat-cell:hover {
   cursor: pointer;
 }
 
+.month-view-title {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+  font-size: 15px;
+  font-weight: 600;
+}
+
 /* -- Phone: remove app chrome and page titles -------------- */
 
 @media (max-width: 800px) {
@@ -8993,6 +9242,11 @@ a.stat-cell:hover {
   .today-header,
   .page-header {
     display: none;
+  }
+
+  .dashboard-page .dashboard-hero {
+    display: flex;
+    margin-bottom: 14px;
   }
 
   .calendar-page {
@@ -9034,18 +9288,16 @@ a.stat-cell:hover {
   .timegrid-scroll {
     height: calc(100dvh - 118px - env(safe-area-inset-bottom));
     min-height: 320px;
+    scrollbar-width: none;
   }
 
-  /* The overflow belongs to .timegrid-scroll; the rows must not be
-     forced wider than it or horizontal swipes break inside the grid. */
-  .timegrid-header,
-  .timegrid-all-day,
-  .timegrid-scroll {
-    min-width: 0;
+  /* Touch devices get no scrollbar gutter on the timeline. */
+  .timegrid-scroll::-webkit-scrollbar {
+    display: none;
   }
 
   .timegrid-canvas {
-    min-width: 690px;
+    --time-gutter: 44px;
   }
 
   .timegrid-single .timegrid-canvas {
@@ -9054,17 +9306,44 @@ a.stat-cell:hover {
 
   /* Compact month overview: dots instead of truncated titles. */
   .month-view {
-    overflow: visible;
+    display: flex;
+    height: calc(100dvh - 140px - env(safe-area-inset-bottom));
+    min-height: 360px;
+    flex-direction: column;
+    overflow: hidden;
   }
 
-  .month-weekdays,
-  .month-grid {
+  .month-view-title {
+    flex: none;
+    margin: 0 0 5px 12px;
+    font-size: 13px;
+  }
+
+  .month-weekdays {
+    flex: none;
     min-width: 0;
   }
 
+  .month-grid {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .month-grid.weeks-4 {
+    grid-template-rows: repeat(4, minmax(0, 1fr));
+  }
+
+  .month-grid.weeks-5 {
+    grid-template-rows: repeat(5, minmax(0, 1fr));
+  }
+
+  .month-grid.weeks-6 {
+    grid-template-rows: repeat(6, minmax(0, 1fr));
+  }
+
   .month-cell {
-    min-height: 56px;
-    padding: 4px 3px;
+    min-height: 0;
+    padding: 2px 2px;
   }
 
   .month-cell-top {
@@ -9079,27 +9358,56 @@ a.stat-cell:hover {
   }
 
   .month-cell-tasks {
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 3px;
-    margin-top: 2px;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 1px;
+    margin-top: 1px;
   }
 
   .month-task {
-    width: auto;
-    padding: 0;
-    border-radius: 50%;
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    padding: 1px 2px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--event-color) 16%, var(--surface));
+  }
+
+  .month-task-dot,
+  .month-task:not(.is-deadline) .month-task-time {
+    display: none;
+  }
+
+  .month-task.is-deadline {
+    min-height: 16px;
+    padding: 2px 3px;
+    font-size: 8px;
+  }
+
+  .month-task.is-deadline .month-task-deadline-icon {
+    width: 9px;
+    height: 9px;
+  }
+
+  .month-task.is-deadline .month-task-time {
+    display: inline;
+    font-size: 7px;
   }
 
   .month-task-dot {
-    width: 5px;
-    height: 5px;
+    width: 3px;
+    height: 3px;
   }
 
-  .month-task-time,
   .month-task-title {
-    display: none;
+    display: block;
+    overflow: hidden;
+    font-size: 7px;
+    line-height: 1.1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .month-more {
@@ -9186,5 +9494,232 @@ a.stat-cell:hover {
 
   .month-more-suffix {
     display: none;
+  }
+}
+
+/* Flat hover: no lift, no glow. */
+.project-card:hover {
+  transform: none;
+}
+
+/* Phone project list: compact cards instead of the tall desktop grid
+   tile (min-height + auto-pushed progress left a large dead gap). */
+@media (max-width: 800px) {
+  .project-card {
+    min-height: 0;
+    padding: 14px;
+    gap: 0;
+  }
+
+  .project-card-top {
+    margin-bottom: 10px;
+  }
+
+  .project-card h2 {
+    font-size: 16px;
+  }
+
+  .project-card-description {
+    margin-top: 3px;
+    font-size: 11.5px;
+  }
+
+  .project-card-progress {
+    margin-top: 12px;
+    padding-top: 0;
+  }
+
+  .project-card-footer {
+    margin-top: 8px;
+  }
+}
+
+/* ---------------------------------------------------------------
+   Phone dashboard: greeting + compact today stats
+   --------------------------------------------------------------- */
+
+.schedule-panel-stats {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  height: 30px;
+  gap: 0;
+  margin-left: auto;
+  padding: 0;
+}
+
+.schedule-ring {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--accent) 0 var(--ring-done),
+    #a6a6b4 var(--ring-done) calc(var(--ring-done) + var(--ring-open)),
+    transparent calc(var(--ring-done) + var(--ring-open)) 100%
+  );
+  position: relative;
+}
+
+.schedule-ring::before {
+  position: absolute;
+  inset: 3px;
+  border-radius: inherit;
+  background: var(--surface);
+  content: '';
+}
+
+.schedule-ring b {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  /* The greeting is useful on the overview page, so bring the hero back
+     in a compact form (the desktop progress ring stays hidden). */
+  .dashboard-hero {
+    display: flex;
+    margin-bottom: 14px;
+  }
+
+  .dashboard-hero-copy {
+    width: 100%;
+  }
+
+  .dashboard-greeting {
+    margin-top: 6px;
+    font-size: 17px;
+    letter-spacing: -0.035em;
+    line-height: 1.35;
+  }
+
+  .greeting-period {
+    text-shadow: none;
+  }
+
+  .dashboard-subline {
+    margin-top: 6px;
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  /* The four big stat cards collapse into the 今日计划 header. */
+  .stat-strip {
+    display: none;
+  }
+
+  .schedule-panel .panel-header {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .schedule-panel-stats {
+    width: auto;
+    flex: none;
+    padding-left: 0;
+  }
+
+  .schedule-panel .panel-link {
+    display: none;
+  }
+}
+
+/* ---------------------------------------------------------------
+   Phone timeline: day / 3 days / week range control
+   --------------------------------------------------------------- */
+
+.calendar-range {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  .calendar-range {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: -2px 0 8px;
+  }
+
+  .range-step {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 28px;
+    flex: none;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text-tertiary);
+  }
+
+  .range-step:active {
+    background: var(--surface-hover);
+  }
+
+  .range-options {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 9px;
+    background: var(--surface);
+  }
+
+  .range-options button {
+    flex: 1;
+    height: 24px;
+    border-radius: 7px;
+    color: var(--text-tertiary);
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  .range-options button.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .timegrid-multi .timegrid-canvas {
+    min-width: var(--timeline-content-width);
+  }
+
+  .timegrid-multi :is(.timegrid-gutter-header, .timegrid-gutter-label, .timegrid-gutter) {
+    position: sticky;
+    left: 0;
+    z-index: 5;
+    background: var(--surface);
+  }
+
+  .timegrid-scroll {
+    touch-action: pan-y;
+  }
+
+  .timegrid-count-7 .timegrid-weekday {
+    font-size: 9px;
+  }
+
+  .timegrid-count-7 .timegrid-daynumber {
+    font-size: 15px;
+  }
+
+  .timegrid-count-7 .timegrid-month {
+    display: none;
+  }
+
+  .timegrid-count-7 .timegrid-day-head {
+    padding: 0 2px;
+  }
+
+  .timegrid-count-7 .time-event {
+    padding: 3px 4px 3px 7px;
+  }
+
+  /* The range row adds ~34px above the grid; keep the bottom edge on the tab bar. */
+  .timegrid-scroll {
+    height: calc(100dvh - 152px - env(safe-area-inset-bottom));
   }
 }

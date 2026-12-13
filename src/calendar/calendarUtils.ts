@@ -15,6 +15,28 @@ export interface PositionedEvent {
   conflict: boolean
 }
 
+export interface PositionedDeadline {
+  task: Task
+  minutes: number
+}
+
+export function deadlinesForDay(tasks: Task[], day: Date): PositionedDeadline[] {
+  return tasks
+    .filter((task) => {
+      if (task.status === 'done' || task.deleted_at) return false
+      const due = task.due_at ? new Date(task.due_at) : null
+      return !!due && !Number.isNaN(due.getTime()) && isSameDay(due, day)
+    })
+    .map((task) => {
+      const due = new Date(task.due_at!)
+      return {
+        task,
+        minutes: Math.min(24 * 60, due.getHours() * 60 + due.getMinutes()),
+      }
+    })
+    .sort((a, b) => a.minutes - b.minutes)
+}
+
 export function taskStartDate(task: Task): Date | null {
   if (!task.start_at) return null
   const date = new Date(task.start_at)

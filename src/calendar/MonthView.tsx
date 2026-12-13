@@ -1,6 +1,6 @@
 import { format, isSameDay, isSameMonth } from 'date-fns'
 import { zhCN } from 'date-fns/locale'
-import { AlarmClock } from 'lucide-react'
+import { AlarmClock, Flag } from 'lucide-react'
 import type { Project, Task } from '../types'
 import { formatTime, isFullDayTask } from '../lib/dates'
 
@@ -13,7 +13,11 @@ function tasksForMonthDay(tasks: Task[], day: Date): Task[] {
         (start && isSameDay(start, day)) || (due && isSameDay(due, day))
       )
     })
-    .sort((a, b) => (a.start_at ?? a.due_at ?? '').localeCompare(b.start_at ?? b.due_at ?? ''))
+    .sort((a, b) => {
+      const aDue = a.status !== 'done' && a.due_at && isSameDay(new Date(a.due_at), day) ? 0 : 1
+      const bDue = b.status !== 'done' && b.due_at && isSameDay(new Date(b.due_at), day) ? 0 : 1
+      return aDue - bDue || (a.due_at ?? a.start_at ?? '').localeCompare(b.due_at ?? b.start_at ?? '')
+    })
 }
 
 export function MonthView({
@@ -34,15 +38,18 @@ export function MonthView({
   const today = new Date()
   return (
     <div className="month-view">
+      <div className="month-view-title">
+        {format(anchor, 'yyyy 年 M 月', { locale: zhCN })}
+      </div>
       <div className="month-weekdays">
         {Array.from({ length: 7 }, (_, index) => (
           <span key={index}>{format(new Date(2024, 0, 1 + index), 'EEE', { locale: zhCN })}</span>
         ))}
       </div>
-      <div className="month-grid">
+      <div className={`month-grid weeks-${Math.ceil(days.length / 7)}`}>
         {days.map((day) => {
           const dayTasks = tasksForMonthDay(tasks, day)
-          const visible = dayTasks.slice(0, 3)
+          const visible = dayTasks.slice(0, 5)
           const outside = !isSameMonth(day, anchor)
           const isToday = isSameDay(day, today)
           return (
@@ -58,16 +65,21 @@ export function MonthView({
               }}
             >
               <div className="month-cell-top">
-                <span className="month-day-number">{format(day, 'd')}</span>
+                <span className="month-day-number">
+                  {day.getMonth() === 0 && day.getDate() === 1
+                    ? format(day, 'yyyy/M/d')
+                    : format(day, 'd')}
+                </span>
               </div>
               <div className="month-cell-tasks">
                 {visible.map((task) => {
                   const project = task.project_id ? projectMap.get(task.project_id) : null
+                  const isDeadlineDay = task.status !== 'done' && !!task.due_at && isSameDay(new Date(task.due_at), day)
                   return (
                     <button
                       key={task.id}
                       type="button"
-                      className={`month-task${task.status === 'done' ? ' done' : ''}`}
+                      className={`month-task${task.status === 'done' ? ' done' : ''}${isDeadlineDay ? ' is-deadline' : ''}`}
                       style={
                         {
                           '--event-color': project?.color ?? 'var(--text-tertiary)',
@@ -79,8 +91,10 @@ export function MonthView({
                       }}
                       title={task.title}
                     >
-                      <span className="month-task-dot" />
-                      {isFullDayTask(task) ? (
+                      {isDeadlineDay ? <Flag size={11} className="month-task-deadline-icon" /> : <span className="month-task-dot" />}
+                      {isDeadlineDay ? (
+                        <span className="month-task-time">截止 {formatTime(task.due_at)}</span>
+                      ) : isFullDayTask(task) ? (
                         <span className="month-task-time">全天</span>
                       ) : task.start_at ? (
                         <span className="month-task-time">{formatTime(task.start_at)}</span>
@@ -91,7 +105,7 @@ export function MonthView({
                     </button>
                   )
                 })}
-                {dayTasks.length > 3 && (
+                {dayTasks.length > 5 && (
                   <button
                     type="button"
                     className="month-more"
@@ -100,7 +114,7 @@ export function MonthView({
                       onOpenDay(day)
                     }}
                   >
-                    +{dayTasks.length - 3}
+                    +{dayTasks.length - 5}
                     <span className="month-more-suffix"> 项</span>
                   </button>
                 )}

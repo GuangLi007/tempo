@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { addMinutes, format, isSameDay, startOfDay } from 'date-fns'
 import { zhCN } from 'date-fns/locale'
-import { AlertCircle, Clock3, Plus } from 'lucide-react'
+import { AlertCircle, Clock3, Flag, Plus } from 'lucide-react'
 import type { Project, Task } from '../types'
 import { formatTimeRange } from '../lib/dates'
 import { rescheduleTask } from '../data/models'
 import {
   HOUR_HEIGHT,
   allDayTasksForDay,
+  deadlinesForDay,
   layoutDayEvents,
   taskEndDate,
   taskStartDate,
@@ -39,11 +40,15 @@ interface DragView {
   targetDayKey: string | null
 }
 
-const MIN_HOUR_HEIGHT = 36
-const MAX_HOUR_HEIGHT = 96
+const MIN_HOUR_HEIGHT = 24
+const MAX_HOUR_HEIGHT = 180
 const LONG_PRESS_MS = 300
 const TOUCH_CANCEL_DISTANCE = 10
 const SWIPE_DISTANCE = 56
+const EDGE_PAGE_DISTANCE = 120
+const DAY_WIDTH = 132
+const PHONE_GUTTER = 44
+const HOUR_HEIGHT_KEY = 'tempo:calendar:hour-height'
 
 function dayKey(date: Date): string {
   return format(date, 'yyyy-MM-dd')
@@ -51,6 +56,19 @@ function dayKey(date: Date): string {
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
+}
+
+function readStoredHourHeight(): number {
+  try {
+    const raw = window.localStorage.getItem(HOUR_HEIGHT_KEY)
+    const parsed = raw ? Number.parseFloat(raw) : Number.NaN
+    if (Number.isFinite(parsed)) {
+      return clamp(parsed, MIN_HOUR_HEIGHT, MAX_HOUR_HEIGHT)
+    }
+  } catch {
+    // Private mode or storage disabled: keep the default density.
+  }
+  return HOUR_HEIGHT
 }
 
 export function TimeGrid({
@@ -74,12 +92,16 @@ export function TimeGrid({
   const dragRef = useRef<DragInternal | null>(null)
   const cleanupRef = useRef<(() => void) | null>(null)
   const pendingScrollRef = useRef<number | null>(null)
+  const enterAtRight = useRef(false)
+  const widthScaleRef = useRef(1)
   const [dragView, setDragView] = useState<DragView | null>(null)
-  const [hourHeight, setHourHeight] = useState(HOUR_HEIGHT)
+  const [hourHeight, setHourHeight] = useState(readStoredHourHeight)
   const hourHeightRef = useRef(hourHeight)
   hourHeightRef.current = hourHeight
   const navigateRef = useRef(onNavigateDay)
   navigateRef.current = onNavigateDay
+  const multiDayRef = useRef(days.length > 1)
+  multiDayRef.current = days.length > 1
   const now = new Date()
 
   const eventsByDay = useMemo(
@@ -87,7 +109,8 @@ export function TimeGrid({
       days.map((day) => ({
         day,
         events: layoutDayEvents(tasks, day),
-        allDay: allDayTasksForDay(tasks, day),
+        allDay: allDayTasksForDay(tasks, day).filter((task) => !task.due_at || task.status === 'done'),
+        deadlines: deadlinesForDay(tasks, day).filter(({ task }) => task.status !== 'done'),
       })),
     [days, tasks],
   )
@@ -97,7 +120,18 @@ export function TimeGrid({
     if (!element) return
     // Start around the working day so the schedule is visible immediately.
     element.scrollTop = 7.5 * hourHeightRef.current
-  }, [days[0]?.toISOString()])
+    element.scrollLeft = enterAtRight.current ? element.scrollWidth - element.clientWidth : 0
+    enterAtRight.current = false
+  }, [days[0]?.toISOString(), days.length])
+
+  // Remember the pinch density between visits.
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(HOUR_HEIGHT_KEY, String(hourHeight))
+    } catch {
+      // Storage disabled: the zoom just will not persist.
+    }
+  }, [hourHeight])
 
   // Keep the content under the pinch midpoint stable while the zoom level
   // changes, so the timeline does not jump around.
@@ -113,12 +147,20 @@ export function TimeGrid({
     if (!element) return
 
     let pinch: {
-      distance: number
+      distanceX: number
+      distanceY: number
       hourHeight: number
+      widthScale: number
       anchorContent: number
       anchorViewport: number
     } | null = null
-    let swipe: { x: number; y: number } | null = null
+    let swipe: {
+      x: number
+      y: number
+      startScrollLeft: number
+      startMaxScroll: number
+      axis?: 'horizontal' | 'vertical'
+    } | null = null
 
     const twoTouches = (event: TouchEvent) =>
       [event.touches[0], event.touches[1]] as const
@@ -134,18 +176,22 @@ export function TimeGrid({
         const rect = element.getBoundingClientRect()
         const midY = (a.clientY + b.clientY) / 2 - rect.top
         pinch = {
-          distance: Math.max(
-            1,
-            Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
-          ),
+          distanceX: Math.max(1, Math.abs(a.clientX - b.clientX)),
+          distanceY: Math.max(1, Math.abs(a.clientY - b.clientY)),
           hourHeight: hourHeightRef.current,
+          widthScale: widthScaleRef.current,
           anchorContent: element.scrollTop + midY,
           anchorViewport: midY,
         }
         swipe = null
       } else if (event.touches.length === 1) {
         const touch = event.touches[0]
-        swipe = { x: touch.clientX, y: touch.clientY }
+        swipe = {
+          x: touch.clientX,
+          y: touch.clientY,
+          startScrollLeft: element.scrollLeft,
+          startMaxScroll: Math.max(0, element.scrollWidth - element.clientWidth),
+        }
       }
     }
 
@@ -153,20 +199,34 @@ export function TimeGrid({
       const isPinching = event.touches.length === 2
       if (!isPinching) {
         pinch = null
+        if (!swipe || !navigateRef.current || event.touches.length !== 1 ||
+          document.body.classList.contains('calendar-dragging')) return
+        const touch = event.touches[0]
+        const dx = touch.clientX - swipe.x
+        const dy = touch.clientY - swipe.y
+        // Keep vertical scrolling native. Claim horizontal motion before WebView cancels it.
+        if (!swipe.axis && Math.hypot(dx, dy) > TOUCH_CANCEL_DISTANCE) {
+          swipe.axis = Math.abs(dx) > Math.abs(dy) * 1.4 ? 'horizontal' : 'vertical'
+        }
+        if (swipe.axis === 'horizontal' && event.cancelable) {
+          event.preventDefault()
+          element.scrollLeft = swipe.startScrollLeft - dx
+        }
         return
       }
       if (!pinch) return
       event.preventDefault()
       const [a, b] = twoTouches(event)
-      const distance = Math.max(
-        1,
-        Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
-      )
+      const distanceX = Math.max(1, Math.abs(a.clientX - b.clientX))
+      const distanceY = Math.max(1, Math.abs(a.clientY - b.clientY))
       const next = clamp(
-        (pinch.hourHeight * distance) / pinch.distance,
+        pinch.hourHeight * (distanceY / pinch.distanceY),
         MIN_HOUR_HEIGHT,
         MAX_HOUR_HEIGHT,
       )
+      const widthScale = clamp(pinch.widthScale * (distanceX / pinch.distanceX), 0.35, 2.5)
+      widthScaleRef.current = widthScale
+      element.style.setProperty('--timeline-content-width', `${PHONE_GUTTER + element.querySelectorAll('.time-column').length * DAY_WIDTH * widthScale}px`)
       pendingScrollRef.current =
         pinch.anchorContent * (next / pinch.hourHeight) - pinch.anchorViewport
       setHourHeight(next)
@@ -183,14 +243,30 @@ export function TimeGrid({
       const touch = event.changedTouches[0]
       const deltaX = touch.clientX - swipe.x
       const deltaY = touch.clientY - swipe.y
-      swipe = null
       const navigate = navigateRef.current
-      if (!navigate || days.length > 1 || dragRef.current) return
+      if (dragRef.current) return
+      if (multiDayRef.current) {
+        const startedAtLeftEdge = swipe.startScrollLeft <= 2
+        const startedAtRightEdge =
+          swipe.startMaxScroll - swipe.startScrollLeft <= 2
+        if (
+          navigate &&
+          ((startedAtLeftEdge && deltaX > EDGE_PAGE_DISTANCE) ||
+            (startedAtRightEdge && deltaX < -EDGE_PAGE_DISTANCE)) &&
+          Math.abs(deltaX) > Math.abs(deltaY) * 1.4
+        ) {
+          enterAtRight.current = deltaX > 0
+          navigate(deltaX > 0 ? -1 : 1)
+        }
+        swipe = null
+        return
+      }
+      swipe = null
       if (
         Math.abs(deltaX) > SWIPE_DISTANCE &&
         Math.abs(deltaX) > Math.abs(deltaY) * 1.4
       ) {
-        navigate(deltaX > 0 ? -1 : 1)
+        navigate?.(deltaX > 0 ? -1 : 1)
       }
     }
 
@@ -210,7 +286,7 @@ export function TimeGrid({
       element.removeEventListener('touchend', onTouchEnd)
       element.removeEventListener('touchcancel', resetTouches)
     }
-  }, [days.length])
+  }, [])
 
   useEffect(() => {
     return () => {
@@ -393,10 +469,24 @@ export function TimeGrid({
 
   const nowMinutes = now.getHours() * 60 + now.getMinutes()
   const canvasStyle = { '--hour-height': `${hourHeight}px` } as React.CSSProperties
+  const timelineStyle = {
+    '--timeline-day-count': days.length,
+    '--timeline-content-width': `${PHONE_GUTTER + days.length * DAY_WIDTH * widthScaleRef.current}px`,
+  } as React.CSSProperties
 
   return (
-    <div className={`timegrid${days.length === 1 ? ' timegrid-single' : ''}`}>
-      <div className="timegrid-scroll" ref={scrollRef}>
+    <div
+      className={`timegrid${
+        days.length === 1
+          ? ' timegrid-single'
+          : ` timegrid-multi timegrid-count-${days.length}`
+      }`}
+    >
+      <div
+        className="timegrid-scroll"
+        ref={scrollRef}
+        style={timelineStyle}
+      >
         <div className="timegrid-canvas" style={canvasStyle}>
           <div className="timegrid-header">
             <div className="timegrid-gutter-header" />
@@ -427,9 +517,9 @@ export function TimeGrid({
           <div className="timegrid-all-day">
             <div className="timegrid-gutter-label">全天</div>
             <div className="timegrid-all-day-columns">
-              {eventsByDay.map(({ day, allDay }) => (
+              {eventsByDay.map(({ day, allDay, deadlines }) => (
                 <div key={day.toISOString()} className="all-day-cell">
-                  {allDay.map((task) => {
+                  {allDay.filter((task) => task.start_at).map((task) => {
                     const project = task.project_id
                       ? projectMap.get(task.project_id)
                       : null
@@ -448,6 +538,19 @@ export function TimeGrid({
                       </button>
                     )
                   })}
+                  {deadlines.filter(({ task }) => !task.start_at).map(({ task }) => (
+                    <button
+                      type="button"
+                      key={`deadline-${task.id}`}
+                      className={`deadline-all-day${task.status === 'done' ? ' done' : ''}`}
+                      onClick={() => onOpenTask(task.id)}
+                      aria-label={`${task.title}，截止日期 ${format(new Date(task.due_at!), 'M 月 d 日')}`}
+                    >
+                      <Flag size={11} />
+                      <strong>截止</strong>
+                      <span>{task.title}</span>
+                    </button>
+                  ))}
                 </div>
               ))}
             </div>
@@ -467,7 +570,7 @@ export function TimeGrid({
             </div>
 
             <div className="timegrid-columns">
-              {eventsByDay.map(({ day, events }) => {
+              {eventsByDay.map(({ day, events, deadlines }) => {
                 const key = dayKey(day)
                 const today = isSameDay(day, now)
                 const isTarget =
@@ -547,6 +650,23 @@ export function TimeGrid({
                         )
                       },
                     )}
+                    {deadlines.map(({ task, minutes }) => {
+                      const project = task.project_id ? projectMap.get(task.project_id) : null
+                      return (
+                        <button
+                          type="button"
+                          key={`deadline-${task.id}`}
+                          className={`deadline-line${task.status === 'done' ? ' done' : ''}`}
+                          style={{ top: (minutes / 60) * hourHeight, '--deadline-color': project?.color ?? 'var(--red)' } as React.CSSProperties}
+                          onClick={() => onOpenTask(task.id)}
+                          aria-label={`${task.title}，截止 ${format(new Date(task.due_at!), 'HH:mm')}`}
+                          title={`${task.title} · 截止 ${format(new Date(task.due_at!), 'HH:mm')}`}
+                        >
+                          <span className="deadline-line-rule" />
+                          <span className="deadline-line-label"><Flag size={11} /> {format(new Date(task.due_at!), 'HH:mm')} · {task.title} 截止</span>
+                        </button>
+                      )
+                    })}
                   </div>
                 )
               })}

@@ -1,20 +1,19 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   ArrowRight,
-  CalendarDays,
   ChevronDown,
   CornerDownLeft,
   Layers,
-  Sun,
+  Sparkles,
 } from 'lucide-react'
-import { addHours, setHours, setMinutes, startOfDay } from 'date-fns'
+import { addHours, format } from 'date-fns'
 import { usePlanner } from '../context/PlannerContext'
 import { createTask } from '../data/models'
-import { fromDateKey, formatDayHeading } from '../lib/dates'
+import { deadlineFromDate } from '../lib/dates'
 import type { Priority } from '../types'
 import { PRIORITY_META } from '../lib/constants'
 
-type WhenOption = 'today' | 'tomorrow' | 'none' | 'preset'
+type CreationMode = 'ai' | 'task' | 'deadline'
 
 function nextQuarterHour(): Date {
   const date = new Date()
@@ -34,32 +33,45 @@ export function QuickAdd() {
     quickAddOpen,
     quickAddDefaults,
     closeQuickAdd,
+    openAi,
     projects,
     openTask,
     notify,
   } = usePlanner()
   const [title, setTitle] = useState('')
+  const [deadlineDate, setDeadlineDate] = useState('')
+  const [deadlineTime, setDeadlineTime] = useState('')
   const [projectId, setProjectId] = useState('')
   const [priority, setPriority] = useState<Priority>('medium')
-  const [when, setWhen] = useState<WhenOption>('today')
+  const [mode, setMode] = useState<CreationMode>('ai')
+  const [scheduled, setScheduled] = useState(false)
+  const [startTime, setStartTime] = useState('')
+  const [endTime, setEndTime] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const presetDate = useMemo(
-    () => (quickAddDefaults.date ? fromDateKey(quickAddDefaults.date) : null),
-    [quickAddDefaults.date],
-  )
+  const presetDate = quickAddDefaults.date
 
   useEffect(() => {
     if (!quickAddOpen) return
     setTitle('')
+    setDeadlineDate('')
+    setDeadlineTime('')
     setProjectId(quickAddDefaults.projectId ?? '')
     setPriority('medium')
-    setWhen(presetDate ? 'preset' : 'today')
+    setMode(presetDate ? 'task' : 'ai')
+    setScheduled(Boolean(presetDate))
+    const start = presetDate ? new Date(`${presetDate}T09:00`) : nextQuarterHour()
+    setStartTime(format(start, "yyyy-MM-dd'T'HH:mm"))
+    setEndTime(format(addHours(start, 1), "yyyy-MM-dd'T'HH:mm"))
     setSubmitting(false)
+  }, [quickAddOpen, quickAddDefaults.projectId, presetDate])
+
+  useEffect(() => {
+    if (!quickAddOpen || mode === 'ai') return
     const timer = window.setTimeout(() => inputRef.current?.focus(), 80)
     return () => window.clearTimeout(timer)
-  }, [quickAddOpen, quickAddDefaults.projectId, presetDate])
+  }, [quickAddOpen, mode])
 
   useEffect(() => {
     if (!quickAddOpen) return
@@ -76,35 +88,37 @@ export function QuickAdd() {
 
   if (!quickAddOpen) return null
 
-  const resolveTimes = (): { start_at: string | null; end_at: string | null } => {
-    if (when === 'none') return { start_at: null, end_at: null }
-    if (when === 'preset' && presetDate) {
-      const start = setMinutes(setHours(startOfDay(presetDate), 9), 0)
-      return { start_at: start.toISOString(), end_at: addHours(start, 1).toISOString() }
-    }
-    if (when === 'tomorrow') {
-      const start = setMinutes(setHours(startOfDay(addHours(new Date(), 1)), 9), 0)
-      return { start_at: start.toISOString(), end_at: addHours(start, 1).toISOString() }
-    }
-    const start = nextQuarterHour()
-    return { start_at: start.toISOString(), end_at: addHours(start, 1).toISOString() }
-  }
+  const isDeadline = mode === 'deadline'
+  const canSubmit = mode !== 'ai' && Boolean(title.trim()) && (!isDeadline || Boolean(deadlineDate)) && !submitting
 
   const submit = async (event?: FormEvent, openDetail = false) => {
     event?.preventDefault()
-    if (!title.trim() || submitting) return
+    if (!canSubmit) return
+    const start = new Date(startTime)
+    const end = new Date(endTime)
+    if (scheduled && !(end > start)) {
+      notify('请选择开始和结束时间，结束须晚于开始', 'error')
+      return
+    }
     setSubmitting(true)
     try {
-      const times = resolveTimes()
       const task = await createTask({
         title: title.trim(),
         project_id: projectId || null,
         priority,
-        ...times,
+        due_at: isDeadline && deadlineDate
+          ? deadlineTime
+            ? new Date(`${deadlineDate}T${deadlineTime}`).toISOString()
+            : deadlineFromDate(deadlineDate)
+          : null,
+        start_at: scheduled ? start.toISOString() : null,
+        end_at: scheduled ? end.toISOString() : null,
       })
       closeQuickAdd()
       notify('任务已添加到你的计划', 'success')
       if (openDetail) openTask(task.id)
+    } catch {
+      notify('创建失败，请重试', 'error')
     } finally {
       setSubmitting(false)
     }
@@ -117,7 +131,7 @@ export function QuickAdd() {
         className="quick-add modal-card"
         onSubmit={(event) => void submit(event)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+          if (mode !== 'ai' && event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
             event.preventDefault()
             void submit(undefined, true)
           }
@@ -134,18 +148,29 @@ export function QuickAdd() {
           <div className="quick-add-top-actions">
             <button type="button" className="text-button muted" onClick={closeQuickAdd}>
               取消
-              <kbd>Esc</kbd>
+              <kbd className="quick-add-escape-hint">Esc</kbd>
             </button>
             <button
               type="submit"
               className="button primary quick-add-mobile-submit"
-              disabled={!title.trim() || submitting}
+               disabled={!canSubmit}
+               hidden={mode === 'ai'}
             >
               创建
             </button>
           </div>
         </div>
 
+        <div className="quick-add-modes" role="group" aria-label="新建方式">
+          {([['ai', 'AI 规划'], ['task', '待办任务'], ['deadline', '截止事项']] as const).map(([value, label]) => (
+            <button key={value} type="button" className={`button ${mode === value ? 'primary' : 'secondary'}`} aria-pressed={mode === value} onClick={() => setMode(value)}>{label}</button>
+          ))}
+        </div>
+        {mode === 'ai' ? (
+          <button type="button" className="button primary quick-add-ai" onClick={openAi}>
+            <Sparkles size={16} /> AI 帮我安排
+          </button>
+        ) : <>
         <input
           ref={inputRef}
           className="quick-add-input"
@@ -175,23 +200,6 @@ export function QuickAdd() {
             <ChevronDown size={12} className="select-chevron" />
           </div>
 
-          <div className="quick-add-field date-field">
-            {when === 'none' ? <CalendarDays size={14} /> : <Sun size={14} />}
-            <select
-              value={when}
-              onChange={(event) => setWhen(event.target.value as WhenOption)}
-              aria-label="计划时间"
-            >
-              {presetDate && (
-                <option value="preset">{formatDayHeading(presetDate)} 09:00</option>
-              )}
-              <option value="today">今天</option>
-              <option value="tomorrow">明天</option>
-              <option value="none">暂不安排</option>
-            </select>
-            <ChevronDown size={12} className="select-chevron" />
-          </div>
-
           <div className="quick-add-priorities" aria-label="优先级">
             {(['high', 'medium', 'low'] as Priority[]).map((item) => (
               <button
@@ -211,6 +219,28 @@ export function QuickAdd() {
           </div>
         </div>
 
+        {isDeadline && <div className="quick-add-options">
+          <label className="quick-add-field">
+            截止日期
+            <input type="date" value={deadlineDate} onChange={(event) => setDeadlineDate(event.target.value)} />
+          </label>
+          {deadlineDate && (
+            <label className="quick-add-field">
+              截止时刻（选填）
+              <input type="time" value={deadlineTime} onChange={(event) => setDeadlineTime(event.target.value)} />
+            </label>
+          )}
+        </div>}
+        <div className="quick-add-options">
+          <label><input type="checkbox" checked={scheduled} onChange={(event) => setScheduled(event.target.checked)} /> 设置执行时段</label>
+          {scheduled && (
+            <div className="quick-add-times">
+              <label>开始时间<input type="datetime-local" required value={startTime} onChange={(event) => setStartTime(event.target.value)} /></label>
+              <label>结束时间<input type="datetime-local" required value={endTime} onChange={(event) => setEndTime(event.target.value)} /></label>
+            </div>
+          )}
+        </div>
+
         <div className="quick-add-footer">
           <span className="quick-add-hint">
             <CornerDownLeft size={13} />
@@ -221,12 +251,13 @@ export function QuickAdd() {
           <button
             type="submit"
             className="button primary quick-add-submit"
-            disabled={!title.trim() || submitting}
+            disabled={!canSubmit}
           >
             创建任务
             <ArrowRight size={14} />
           </button>
         </div>
+        </>}
       </form>
     </div>
   )

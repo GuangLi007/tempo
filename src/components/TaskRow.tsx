@@ -23,14 +23,10 @@ export function TaskRow({
   const due = toDate(task.due_at)
   const completed = toDate(task.completed_at)
 
-  let schedule = ''
-  if (start) {
-    if (showDate) {
-      schedule = `${relativeDay(task.start_at)} ${formatTimeRange(task.start_at, task.end_at)}`
-    } else {
-      schedule = formatTimeRange(task.start_at, task.end_at)
-    }
-  }
+  const planIsVisible = !!start
+  const schedule = start
+    ? `${showDate ? `${relativeDay(task.start_at)} ` : ''}${formatTimeRange(task.start_at, task.end_at)}`
+    : ''
 
   return (
     <div
@@ -70,13 +66,13 @@ export function TaskRow({
                 </span>
               )}
               {due && (
-                <span className={`meta-item${overdue ? ' danger' : ''}`}>
+                <span className={`meta-item task-row-deadline${overdue ? ' danger' : ''}`}>
                   {overdue ? <AlertCircle size={12} /> : <CalendarDays size={12} />}
-                  {overdue ? '已逾期 · ' : '截止 '}
+                  {overdue ? '已逾期 · ' : 'DDL 截止 '}
                   {dueLabel(task.due_at)}
                 </span>
               )}
-              {!schedule && !due && task.status !== 'done' && (
+              {!planIsVisible && !due && task.status !== 'done' && (
                 <span className="meta-item muted">未安排时间</span>
               )}
             </>
