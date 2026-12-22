@@ -14,7 +14,8 @@ import type { Project, Task } from '../types'
 import { getDB, notifyDataChanged } from '../data/db'
 import { seedIfEmpty } from '../data/seed'
 import { createTask } from '../data/models'
-import { isElectronShell } from '../lib/platform'
+import { isAndroidShell, isElectronShell } from '../lib/platform'
+import { syncNotifications } from '../lib/notifications'
 
 export type Theme = 'dark' | 'light' | 'system'
 
@@ -112,6 +113,25 @@ export function PlannerProvider({ children }: { children: ReactNode }) {
       .then(() => notifyDataChanged())
       .catch((error) => console.error('Failed to seed local data', error))
   }, [])
+
+  // Mirror the unfinished tasks into the native notification layer. Skipping
+  // the first `undefined` render avoids wiping the stored snapshot before
+  // Dexie has finished loading.
+  useEffect(() => {
+    if (!isAndroidShell || !allTasks) return
+    const sync = () => {
+      void syncNotifications(allTasks)
+    }
+    const timer = window.setTimeout(sync, 800)
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') sync()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [allTasks])
 
   useEffect(() => {
     applyTheme(theme)

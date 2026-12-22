@@ -29,6 +29,7 @@ import { SyncBadge } from '../components/SyncBadge'
 import { isAndroidShell, isElectronShell, isNativeShell } from '../lib/platform'
 import { WebDavSettings } from '../components/WebDavSettings'
 import { AiSettings } from '../components/AiSettings'
+import { NotificationSettings } from '../components/NotificationSettings'
 import { readWebDavConfig, wipeWebDavData } from '../lib/webdav'
 
 interface InstallPromptEvent extends Event {
@@ -122,6 +123,13 @@ export function Settings() {
     () => /iPad|iPhone|iPod/.test(navigator.userAgent),
     [],
   )
+
+  // HashRouter is used in the Android shell, so raw `#section` anchors would be
+  // treated as routes. Scrolling explicitly keeps the same behavior everywhere.
+  const jumpToSection = (id: string) => (event: React.MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault()
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   const handleExport = async () => {
     const count = await exportData()
@@ -230,12 +238,15 @@ export function Settings() {
 
       <div className="settings-layout">
         <aside className="settings-nav">
-          <a href="#settings-account" className={activeSection === 'settings-account' ? 'active' : ''}>账户与工作区</a>
-          <a href="#settings-sync" className={activeSection === 'settings-sync' ? 'active' : ''}>同步</a>
-          <a href="#settings-ai" className={activeSection === 'settings-ai' ? 'active' : ''}>AI 助手</a>
-          <a href="#settings-appearance" className={activeSection === 'settings-appearance' ? 'active' : ''}>外观</a>
-          <a href="#settings-data" className={activeSection === 'settings-data' ? 'active' : ''}>数据</a>
-          <a href="#settings-app" className={activeSection === 'settings-app' ? 'active' : ''}>应用与支持</a>
+          <a href="#settings-account" onClick={jumpToSection('settings-account')} className={activeSection === 'settings-account' ? 'active' : ''}>账户与工作区</a>
+          <a href="#settings-sync" onClick={jumpToSection('settings-sync')} className={activeSection === 'settings-sync' ? 'active' : ''}>同步</a>
+          <a href="#settings-ai" onClick={jumpToSection('settings-ai')} className={activeSection === 'settings-ai' ? 'active' : ''}>AI 助手</a>
+          <a href="#settings-appearance" onClick={jumpToSection('settings-appearance')} className={activeSection === 'settings-appearance' ? 'active' : ''}>外观</a>
+          {isAndroidShell && (
+            <a href="#settings-notifications" onClick={jumpToSection('settings-notifications')} className={activeSection === 'settings-notifications' ? 'active' : ''}>通知与锁屏</a>
+          )}
+          <a href="#settings-data" onClick={jumpToSection('settings-data')} className={activeSection === 'settings-data' ? 'active' : ''}>数据</a>
+          <a href="#settings-app" onClick={jumpToSection('settings-app')} className={activeSection === 'settings-app' ? 'active' : ''}>应用与支持</a>
         </aside>
 
         <div className="settings-content">
@@ -474,6 +485,8 @@ export function Settings() {
               </div>
             )}
           </section>
+
+          <NotificationSettings />
 
           <section id="settings-data" className="settings-card">
             <div className="settings-card-header">

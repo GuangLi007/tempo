@@ -1827,7 +1827,7 @@ select:focus-visible {
   display: none;
 }
 
-@media (max-width: 800px), (pointer: coarse) {
+@media (max-width: 1024px), (pointer: coarse) {
   .quick-add-escape-hint,
   .quick-add .quick-add-hint {
     display: none;
@@ -5629,6 +5629,14 @@ a.stat-cell:hover {
   line-height: 1.6;
 }
 
+.notification-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
 .theme-options {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -6480,7 +6488,7 @@ a.stat-cell:hover {
   }
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1024px), (pointer: coarse) {
   .sidebar {
     position: fixed;
     top: 0;
@@ -6549,7 +6557,7 @@ a.stat-cell:hover {
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1024px), (pointer: coarse) {
   .header-crumb-root,
   .header-crumb-divider {
     display: none;
@@ -6633,7 +6641,7 @@ a.stat-cell:hover {
   }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 1024px), (pointer: coarse) {
   .app-main {
     height: 100dvh;
   }
@@ -8419,7 +8427,7 @@ a.stat-cell:hover {
   font-size: 8.5px;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1024px), (pointer: coarse) {
   .ai-trigger {
     width: 31px;
     padding: 0;
@@ -8435,7 +8443,7 @@ a.stat-cell:hover {
   }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 1024px), (pointer: coarse) {
   .ai-layer {
     align-items: stretch;
     padding: 0;
@@ -8575,7 +8583,7 @@ a.stat-cell:hover {
    UI overhaul — mobile & tablet overrides
    ========================================================= */
 
-@media (max-width: 1024px) {
+@media (max-width: 1024px), (pointer: coarse) {
   .sidebar {
     position: fixed;
     z-index: 120;
@@ -8611,7 +8619,7 @@ a.stat-cell:hover {
   }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 1024px), (pointer: coarse) {
   .app-header {
     height: 56px;
     padding: 0 14px;
@@ -9223,9 +9231,9 @@ a.stat-cell:hover {
   font-weight: 600;
 }
 
-/* -- Phone: remove app chrome and page titles -------------- */
+/* -- Phone & tablet: remove app chrome and page titles ------- */
 
-@media (max-width: 800px) {
+@media (max-width: 1024px), (pointer: coarse) {
   :root {
     --header-height: 0px;
   }
@@ -9417,9 +9425,9 @@ a.stat-cell:hover {
   }
 }
 
-/* The phone drawer keeps only navigation; creation lives in the
-   bottom bar. Tablets keep the sidebar entry point. */
-@media (max-width: 800px) {
+/* Phones and tablets keep only navigation in the drawer; creation lives in
+   the bottom bar. */
+@media (max-width: 1024px), (pointer: coarse) {
   .sidebar .new-task-button {
     display: none;
   }
@@ -9434,7 +9442,7 @@ a.stat-cell:hover {
   background: var(--surface-raised);
 }
 
-@media (max-width: 800px) {
+@media (max-width: 1024px), (pointer: coarse) {
   .timegrid-all-day {
     top: 54px;
   }
@@ -9442,7 +9450,7 @@ a.stat-cell:hover {
 
 /* Phone timeline: fill the space above the tab bar, brighten the
    single-day header, and keep the conflict badge off the title. */
-@media (max-width: 800px) {
+@media (max-width: 1024px), (pointer: coarse) {
   .timegrid-all-day {
     top: 55px;
   }
@@ -9477,7 +9485,7 @@ a.stat-cell:hover {
 
 /* Month overview on phones: dots only, with a tiny overflow count in
    the corner so it never wraps into the next row. */
-@media (max-width: 800px) {
+@media (max-width: 1024px), (pointer: coarse) {
   .month-more {
     position: absolute;
     right: 3px;
@@ -9504,7 +9512,7 @@ a.stat-cell:hover {
 
 /* Phone project list: compact cards instead of the tall desktop grid
    tile (min-height + auto-pushed progress left a large dead gap). */
-@media (max-width: 800px) {
+@media (max-width: 1024px), (pointer: coarse) {
   .project-card {
     min-height: 0;
     padding: 14px;
@@ -9575,7 +9583,7 @@ a.stat-cell:hover {
   display: none;
 }
 
-@media (max-width: 800px) {
+@media (max-width: 1024px), (pointer: coarse) {
   /* The greeting is useful on the overview page, so bring the hero back
      in a compact form (the desktop progress ring stays hidden). */
   .dashboard-hero {
@@ -9634,7 +9642,7 @@ a.stat-cell:hover {
   display: none;
 }
 
-@media (max-width: 800px) {
+@media (max-width: 1024px), (pointer: coarse) {
   .calendar-range {
     display: flex;
     align-items: center;

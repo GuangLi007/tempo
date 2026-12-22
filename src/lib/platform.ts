@@ -1,6 +1,7 @@
 interface CapacitorBridge {
   isNativePlatform?: () => boolean
   getPlatform?: () => string
+  registerPlugin?: (name: string) => unknown
 }
 
 interface DesktopHttpRequest {

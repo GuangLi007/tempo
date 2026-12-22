@@ -51,14 +51,19 @@ function normalizeView(raw: string | null): CalendarView | null {
   return null
 }
 
+// Phones and touch tablets (including landscape tablets wider than 1024px)
+// share the compact shell: bottom tabs, drawer, and list / timeline / overview
+// calendar modes.
+const COMPACT_SHELL_QUERY = '(max-width: 1024px), (pointer: coarse)'
+
 function useIsMobile(): boolean {
   const [mobile, setMobile] = useState(
     () =>
       typeof window !== 'undefined' &&
-      window.matchMedia('(max-width: 800px)').matches,
+      window.matchMedia(COMPACT_SHELL_QUERY).matches,
   )
   useEffect(() => {
-    const query = window.matchMedia('(max-width: 800px)')
+    const query = window.matchMedia(COMPACT_SHELL_QUERY)
     const update = () => setMobile(query.matches)
     update()
     query.addEventListener('change', update)
